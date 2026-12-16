@@ -1648,6 +1648,41 @@ def test_nautiljon_40_volumes_require_only_one_series_request() -> None:
     ]
 
 
+def test_nautiljon_picker_uses_series_thumbnails_without_volume_requests() -> None:
+    base = "https://www.nautiljon.com"
+    pages = [f"{base}/mangas/berserk/volume-{n},{n + 10}.html" for n in range(1, 41)]
+    thumbnails = {
+        page: f"{base}/imagesmin/manga_volumes/{n}.webp?123"
+        for n, page in enumerate(pages, 1)
+    }
+    alternate = f"{base}/mangas/berserk/volume-3,1000.html"
+    thumbnails[alternate] = f"{base}/images/manga_volumes/other.jpg"
+    thumbnails.pop(pages[2])
+    rows = _list_nautiljon({
+        "volumeUrls": [*pages, alternate],
+        "volumeThumbnails": thumbnails,
+    })
+    assert len(rows) == 40
+    assert [row.cover for row in rows] == [thumbnails.get(url, "") for url in pages]
+    assert rows[2].cover == ""  # Another edition's thumbnail cannot fill a gap.
+    assert all(row.date == row.summary == "" for row in rows)
+
+
+def test_nautiljon_bad_thumbnail_does_not_drop_the_volume() -> None:
+    page = "https://nautiljon.com/mangas/volumes/berserk,02.html"
+    for thumbnail in (
+        None, 123, "https://[bad", "https://nautiljon.com/images/manga/main.jpg",
+        "https://elsewhere.example/imagesmin/manga_volumes/a.jpg",
+        "http://www.nautiljon.com/imagesmin/manga_volumes/b.jpg",
+        "https://user@nautiljon.com/imagesmin/manga_volumes/c.jpg",
+    ):
+        assert _list_nautiljon({
+            "volumeUrls": [page],
+            "volumeThumbnails": {page: thumbnail},
+        }) == [IssueCandidate("2", "2", "Tome 2", "", "", "")]
+    assert _list_nautiljon({"volumeUrls": [page], "volumeThumbnails": []})[0].cover == ""
+
+
 @pytest.mark.parametrize("body", [
     {}, {"volumeUrls": None}, {"volumeUrls": "bad"}, {"volumeUrls": {}},
     {"volumeUrls": []}, {"volumeUrls": [None, 42, "https://[bad", "nonsense"]},

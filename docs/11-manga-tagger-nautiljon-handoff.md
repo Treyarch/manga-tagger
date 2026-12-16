@@ -5,7 +5,7 @@ status: active
 
 # Manga Tagger — load Nautiljon volumes on demand
 
-The [issue picker](06-select-issue.md) lists Nautiljon volumes on demand and shares its initial selection rules with Comic Vine. The [provider](03-metadata-providers.md), [application shell](04-application-shell.md) and [UI](05-ui-design.md) specifications define the integration. The follow-up ideas and wrapper changes are separate work.
+The [issue picker](06-select-issue.md) lists Nautiljon volumes on demand and shares its initial selection rules with Comic Vine. The [provider](03-metadata-providers.md), [application shell](04-application-shell.md) and [UI](05-ui-design.md) specifications define the integration. The optional thumbnail map comes from the same series response. The follow-up ideas below are separate work.
 
 ## Why this matters
 
@@ -21,7 +21,7 @@ For a 40-volume series, searching once and opening the picker took **42 wrapper 
 
 1. Keep the existing Matches actions. Opening **Select Issue** or double-clicking a single-file match calls `GET /v1/series/{slug}` once and builds the entire list from `volumeUrls`.
 2. Parse `volumeUrls` using the link rules below. Missing, non-list or entirely unusable `volumeUrls` yields no rows. Keep Matches open and show `No issues available.` A failed series request or a non-object series response remains an error.
-3. Keep the `IssueCandidate` shape. For volume 3, return `id="3"`, `number="3"`, `title="Tome 3"` and empty strings for `date`, `summary` and `cover`. For Nautiljon, show the series cover or its existing placeholder, hide the Date column and replace the summary pane with “Volume details are loaded when you confirm your selection.” Comic Vine keeps its Date column and issue previews.
+3. Keep the `IssueCandidate` shape. For volume 3, return `id="3"`, `number="3"`, `title="Tome 3"` and empty strings for `date` and `summary`. Set `cover` from the optional `volumeThumbnails` map keyed by the exact retained volume URL, otherwise use `""`. For Nautiljon, show the highlighted volume thumbnail when available, fall back to a labelled series cover or the book placeholder, hide the Date column and replace the summary pane with “Volume details are loaded when you confirm your selection.” Comic Vine keeps its Date column and issue previews.
 4. Preselect and scroll to the first matching row using the rules below. Opening the Nautiljon picker, moving the highlight, scrolling, and cancelling must make **zero volume requests**. Cancel returns to Matches with its candidates intact.
 5. In Issues, **OK**, **Enter** or a double-click confirms the chosen row. The existing load path may read the series again, then request only `GET /v1/series/{slug}/volumes/{number}`. Preserve the volume summary, French release date, rating, number and web link. A volume 404 raises `nautiljon: could not find an issue` and leaves the form unchanged. A successful load respects field locks and fills the form. Saving remains a separate action.
 6. Preserve direct **OK** / **Enter** from Matches, multi-file tagging, cancellation and all other provider behavior apart from the shared preselection fix.
@@ -78,7 +78,7 @@ Record listing and confirmation paths separately. Simulate a changed series resp
 - [x] For `berserk`, skip an HTTP link and a link for `naruto` even if both precede a valid volume 3 link. Loading `/mangas/berserk/volume-03,42.html` sets `Web` to `https://www.nautiljon.com/mangas/berserk/volume-03,42.html`.
 - [x] Both pickers highlight 3 from the filename when the form number is blank or absent from the rows. Form number `02` wins when issue 2 exists. If neither matches, the first row wins.
 - [x] The Nautiljon picker shows Issue and Title with the confirmation hint. Comic Vine keeps its existing columns and preview.
-- [x] Highlighting and cancelling never load volume metadata. The series cover fallback still works.
+- [x] Highlighting and cancelling never load volume metadata. The preview follows the highlighted volume. Older responses without thumbnails and failed images fall back to the series cover.
 - [x] Confirming volume 3 requests only volume 3 and applies its metadata. A 404 for that volume still produces the expected error.
 - [x] If the second series response omits the volume 3 link and the volume endpoint succeeds, the form receives volume 3 metadata and the series URL without another request.
 - [x] Single-file **OK** by number, multi-file series-only tagging and Comic Vine issue selection still work.

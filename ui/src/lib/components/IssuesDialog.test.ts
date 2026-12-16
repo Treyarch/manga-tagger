@@ -12,6 +12,7 @@ async function openPicker(
   provider = "nautiljon",
   preferredNumber = "42",
   filenameNumber = "03",
+  thumbnails: Record<number, string> = {},
 ) {
   const onIssue = vi.fn();
   const onDismiss = vi.fn();
@@ -32,7 +33,7 @@ async function openPicker(
         title: "Tome " + (i + 1),
         date: comicVine ? "2005-01" : "",
         summary: comicVine ? "Summary " + (i + 1) : "",
-        cover: comicVine ? "https://example.org/" + (i + 1) + ".jpg" : "",
+        cover: comicVine ? "https://example.org/" + (i + 1) + ".jpg" : thumbnails[i + 1] ?? "",
       })),
       preferredNumber,
       filenameNumber,
@@ -79,6 +80,33 @@ describe("IssuesDialog", () => {
       expect(row(expected).getAttribute("aria-selected")).toBe("true");
       expect(onIssue).not.toHaveBeenCalled();
     });
+  });
+
+  it("shows only the highlighted thumbnail and labels the fallback on failure", async () => {
+    const thumbnails = {
+      3: "https://www.nautiljon.com/imagesmin/manga_volumes/3.webp",
+      4: "https://www.nautiljon.com/imagesmin/manga_volumes/4.webp",
+    };
+    const { onIssue } = await openPicker("nautiljon", "", "3", thumbnails);
+    const image = () => document.querySelector("img")!;
+    const proxy = (url: string) => "/api/cover?url=" + encodeURIComponent(url);
+    expect(document.querySelectorAll("img")).toHaveLength(1);
+    expect(image().getAttribute("src")).toBe(proxy(thumbnails[3]));
+    expect(document.body.textContent).not.toContain("Series cover");
+    key("ArrowDown");
+    await tick();
+    expect(image().getAttribute("src")).toBe(proxy(thumbnails[4]));
+    image().dispatchEvent(new Event("error"));
+    await tick();
+    expect(image().getAttribute("src")).toBe(proxy(seriesCover));
+    expect(document.body.textContent).toContain("Series cover");
+    image().dispatchEvent(new Event("error"));
+    await tick();
+    expect(image()).toBeNull();
+    row(3).click();
+    await tick();
+    expect(image().getAttribute("src")).toBe(proxy(thumbnails[3]));
+    expect(onIssue).not.toHaveBeenCalled();
   });
 
   it("keeps browsing and cancellation local and shows the series cover", async () => {

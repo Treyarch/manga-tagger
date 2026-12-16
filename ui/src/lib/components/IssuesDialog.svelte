@@ -41,11 +41,11 @@
   const selected = $derived(
     issues.find((item) => item.id === selectedId) ?? issues[0] ?? null,
   );
-  const previewCover = $derived(
-    selected !== null && selected.cover.trim() !== ""
-      ? selected.cover
-      : series.cover,
+  const issueCover = $derived(selected?.cover.trim() ?? "");
+  const useSeriesCover = $derived(
+    !issueCover || (isNautiljon && failedCovers.has(issueCover)),
   );
+  const previewCover = $derived(useSeriesCover ? series.cover : issueCover);
 
   $effect(() => {
     const id = selectedId;
@@ -57,10 +57,6 @@
       }
     });
   });
-
-  function coverFailed(url: string): boolean {
-    return failedCovers.has(url);
-  }
 
   function markCoverFailed(url: string): void {
     if (failedCovers.has(url)) return;
@@ -121,18 +117,26 @@
     {:else}
       <div class="grid gap-3 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]">
         <div
-          class="flex aspect-[2/3] max-h-[28rem] items-center justify-center overflow-hidden rounded-sm bg-app-secondary text-app-muted"
+          class="relative flex aspect-[2/3] max-h-[28rem] items-center justify-center overflow-hidden rounded-sm bg-app-secondary text-app-muted"
           aria-hidden="true"
         >
           <MotionPanel identity={previewCover} y={0} extra="h-full w-full" contentClass="h-full flex items-center justify-center">
-            {#if previewCover.trim() !== "" && !coverFailed(previewCover)}
-              <img
-                src={matchCoverSrc(previewCover)}
-                alt=""
-                referrerpolicy="no-referrer"
-                class="h-full w-full object-contain"
-                onerror={() => markCoverFailed(previewCover)}
-              />
+            {#if previewCover.trim() !== "" && !failedCovers.has(previewCover)}
+              {#key previewCover}
+                {@const url = previewCover}
+                <img
+                  src={matchCoverSrc(url)}
+                  alt=""
+                  referrerpolicy="no-referrer"
+                  class="h-full w-full object-contain"
+                  onerror={() => markCoverFailed(url)}
+                />
+              {/key}
+              {#if isNautiljon && useSeriesCover}
+                <span class="absolute bottom-2 rounded-sm bg-black/75 px-2 py-1 text-xs text-white">
+                  Series cover
+                </span>
+              {/if}
             {:else}
               <Book size={40} />
             {/if}

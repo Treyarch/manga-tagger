@@ -56,7 +56,7 @@ Make one `GET {base}/v1/series/{slug}`. The response must be an object. Missing 
 - Use the catalog identity rules from [cover retrieval](08-cover-from-provider.md). Accept `/mangas/{slug}/volume-{n},{id}.html` and legacy `/mangas/volumes/{slug},{n}.html` for the selected slug only.
 - Skip malformed entries individually. Keep positive integers only, remove leading zeros, and keep the first valid link per number in source order.
 
-Each row has `id` and `number` equal to the normalized number, `title` equal to `Tome {n}`, and empty `date`, `summary` and `cover`. Listing, highlighting, scrolling and cancelling never request volume details.
+Each row has `id` and `number` equal to the normalized number, `title` equal to `Tome {n}`, and empty `date` and `summary`. Look up `cover` in the optional series `volumeThumbnails` map using the exact absolute volume URL retained for that row. Only accept HTTPS Nautiljon volume images under `/imagesmin/manga_volumes/` or `/images/manga_volumes/`. Missing, malformed or unsafe entries leave `cover` blank. Do not borrow artwork from another edition. Listing, highlighting, scrolling and cancelling never request volume details.
 
 ## load with issue_id and number
 
@@ -115,7 +115,7 @@ Issues dialog (`IssuesDialog.svelte`), `xl` size, title `{Series} ({Year}) - Sel
 
 For both providers, match the nonblank unmixed form `Number` first. If absent or unmatched, try `filename_number`. If neither matches, highlight the first row. Ignore leading zeros on the integer part and preserve fractional suffixes. Highlighting leaves form values and dirty flags unchanged. Scroll the issues table so that highlighted row is visible when the list first loads and when arrow keys move the highlight. OK / double-click / Enter starts Load with that `issue_id` and the parent series candidate's `count`. Cancel closes Issues only and returns to Matches with candidates kept.
 
-Cover proxy rules for issue covers match Matches (MangaDex and Nautiljon hosts through `/api/cover`; Comic Vine uses the direct URL). When an issue row has a blank `cover`, the Issues dialog shows the series candidate cover instead.
+Cover proxy rules for issue covers match Matches (MangaDex and Nautiljon hosts through `/api/cover`; Comic Vine uses the direct URL). Only the highlighted issue requests an image. When an issue row has a blank `cover`, show the series candidate cover. For Nautiljon also fall back on image failure, label the fallback “Series cover” and show the book placeholder if that fails too. These previews never change the archive.
 
 ## Configuration
 
@@ -129,7 +129,7 @@ Hermetic MockTransport tests. Cover at least:
 - Comic Vine `load` with `issue_id` hits `/issue/4000-…` and sets `Number` from `issue_number`.
 - Comic Vine `load` without `issue_id` and `mode` `one` matches preferred `number` (and form-preferred number over stem when the shell passes it); missing or unmatched number raises `ProviderResponseError` (`could not find an issue`).
 - Comic Vine `load` without `issue_id` and `mode` `many` hits the volume endpoint only (no issue list or issue fetch).
-- Verify 40 Nautiljon rows from one series request, ordered deduplication, malformed and cross-series links, relative links, and blank preview fields. Confirming issue 3 fetches only that volume after the series read. Check the volume fields, missing-link fallback, explicit 404 error and cancellation between requests.
+- Verify 40 Nautiljon rows from one series request, ordered deduplication, malformed and cross-series links, relative links, thumbnail association, blank or malformed maps and failed images. Confirming issue 3 fetches only that volume after the series read. Check the volume fields, missing-link fallback, explicit 404 error and cancellation between requests.
 - Nautiljon `load` without `issue_id` and `mode` `many` requests the series only (no volume GET).
 - MangaDex, AniList, and Jikan `list_issues` return `[]` with no HTTP.
 - Issues job returns `{ "filename_number", "issues": [...] }`; empty list is success.
@@ -144,5 +144,5 @@ Hermetic MockTransport tests. Cover at least:
 - MangaDex, AniList, and Jikan return an empty issue list; the client toasts `No issues available.`
 - A successful issue or number load merges a form patch and does not write an archive. `Number` comes from the chosen issue/volume when that path ran.
 - Cancel checks run before each new HTTP request. Multi-volume save still ignores patch `Number` per the shell shared-field rules.
-- A Nautiljon picker opening makes one series call and no volume calls. Only confirmation can request the selected volume.
+- A Nautiljon picker opening makes one series call and no volume calls. The highlight shows its matching thumbnail when available. Only confirmation can request the selected volume metadata.
 - On arrival, the first match by form number, then filename number, then the first row is highlighted and scrolled into view.

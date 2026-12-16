@@ -86,17 +86,40 @@ def list_issues(
     )
     if not isinstance(body, dict):
         raise ProviderResponseError("nautiljon: response was not an object")
+    thumbnails = body.get("volumeThumbnails")
+    if not isinstance(thumbnails, dict):
+        thumbnails = {}
     return [
         IssueCandidate(
             id=number,
             number=number,
             title=f"Tome {number}",
             date="",
-            cover="",
+            cover=_volume_thumbnail(thumbnails.get(url)),
             summary="",
         )
-        for number in _volume_links(body.get("volumeUrls"), match_id)
+        for number, url in _volume_links(body.get("volumeUrls"), match_id).items()
     ]
+
+
+def _volume_thumbnail(value: object) -> str:
+    """Only accept Nautiljon volume art routed through the local cover proxy."""
+    url = nonblank(value)
+    if not url or any(char.isspace() for char in url):
+        return ""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return ""
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc.lower() not in {"www.nautiljon.com", "nautiljon.com"}
+        or not parsed.path.startswith(("/imagesmin/manga_volumes/", "/images/manga_volumes/"))
+        or parsed.path.endswith("/")
+        or ".." in parsed.path.split("/")
+    ):
+        return ""
+    return url
 
 
 def _volume_cover(value: object) -> str:
