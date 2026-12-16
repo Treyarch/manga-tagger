@@ -362,23 +362,22 @@ def merge_load_patch(
 
     Returns:
         A new form. Omitted keys keep their value and dirty flag. A locked
-        field is left unchanged. A patch value that equals the current text on
-        a non-mixed field leaves that field unchanged. On ``many``, only shared
-        fields change. ``Number`` and ``Title`` are ignored there.
+        field is left unchanged. A supplied title uses the final issue number
+        and language when numbered. Unchanged values on non-mixed fields keep
+        their dirty flag. On ``many``, only shared fields change.
+        ``Number`` and ``Title`` are ignored there.
     """
     values = {
         name: dict(field)  # type: ignore[arg-type]
         for name, field in form["values"].items()  # type: ignore[union-attr]
     }
-    allowed = FORM_FIELDS if mode == "one" else SHARED_FIELDS
-    for key, value in patch.items():
-        if key not in allowed or key not in values:
-            continue
+
+    def apply(key: str, value: str) -> None:
         current = values[key]
         if current.get("locked"):
-            continue
+            return
         if current.get("value") == value and not current.get("mixed"):
-            continue
+            return
         updated: dict[str, object] = {
             "value": value,
             "dirty": True,
@@ -387,6 +386,21 @@ def merge_load_patch(
         if mode == "many":
             updated["mixed"] = False
         values[key] = updated
+
+    allowed = FORM_FIELDS if mode == "one" else SHARED_FIELDS
+    for key, value in patch.items():
+        if key != "Title" and key in allowed and key in values:
+            apply(key, value)
+
+    # Format the title last so it reflects the actual issue and language after locks.
+    if mode == "one" and "Title" in patch and "Title" in values:
+        title = patch["Title"]
+        number = values.get("Number", {}).get("value", "").strip()
+        if number:
+            language = values.get("LanguageISO", {}).get("value", "").strip().lower()
+            label = "Tome" if language.partition("-")[0] == "fr" else "Volume"
+            title = f"{label} {number}"
+        apply("Title", title)
     return {"mode": mode, "values": values}
 
 

@@ -661,6 +661,60 @@ def test_search_and_load_do_not_write() -> None:
     assert writes == ["progress", "progress"]
 
 
+@pytest.mark.parametrize(
+    ("metadata", "expected"),
+    [
+        ({"Number": "1", "LanguageISO": "fr"}, "Tome 1"),
+        ({"Number": "2.5", "LanguageISO": "en"}, "Volume 2.5"),
+        ({"Number": "3", "LanguageISO": "fr-CA"}, "Tome 3"),
+        ({"Number": "4"}, "Volume 4"),
+        ({"LanguageISO": "fr"}, "Ces nuances entre nous"),
+    ],
+)
+def test_scrape_title_uses_issue_and_language(
+    metadata: dict[str, str], expected: str
+) -> None:
+    series = "Ces nuances entre nous"
+    form = form_from_volumes([_volume("/books/a.cbz", title=series)])
+    patch = {"Title": series, "Series": series, "Count": "4", **metadata}
+    values = merge_load_patch(form, patch, "one")["values"]
+    assert values["Title"] == {
+        "value": expected,
+        "dirty": expected != series,
+        "locked": False,
+    }
+    assert values["Series"]["value"] == series
+    assert form["values"]["Title"]["value"] == series
+
+
+def test_scrape_title_respects_retained_and_locked_fields() -> None:
+    row = _volume(
+        "/books/a.cbz",
+        number="2",
+        language_iso="fr",
+        title="Tome 2",
+        locked_fields='["Number", "LanguageISO"]',
+    )
+    form = form_from_volumes([row])
+    patch = {"Title": "Claymore", "Number": "3", "LanguageISO": "en"}
+    assert merge_load_patch(form, patch, "one")["values"] == form["values"]
+
+    locked = form_from_volumes(
+        [_volume("/books/b.cbz", title="First", locked_fields='["Title"]')]
+    )
+    values = merge_load_patch(locked, patch, "one")["values"]
+    assert values["Title"] == locked["values"]["Title"]
+    assert values["Number"]["value"] == "3"
+
+
+def test_manual_issue_edit_only_affects_title_on_next_scrape() -> None:
+    original = form_from_volumes([_volume("/books/c.cbz", title="Original")])
+    edited = edit_field(original, "Number", "5")
+    assert edited["values"]["Title"] == original["values"]["Title"]
+    loaded = merge_load_patch(edited, {"Title": "Claymore"}, "one")
+    assert loaded["values"]["Title"]["value"] == "Volume 5"
+
+
 def test_run_load_applies_search_count_on_one() -> None:
     form = form_from_volumes([_volume("/books/a.cbz", series="A", number="1")])
     loaded = run_load(
@@ -686,6 +740,7 @@ def test_run_load_applies_search_count_on_one() -> None:
         issue_id="99",
         count=" 75 ",
     )
+    assert loaded["form"]["values"]["Title"]["value"] == "Volume 1"
     assert loaded["form"]["values"]["Count"] == {
         "value": "75",
         "dirty": True,
