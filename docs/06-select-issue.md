@@ -50,14 +50,14 @@ Each result becomes an `IssueCandidate`: `id` from `id`, `number` from `issue_nu
 
 ### Nautiljon
 
-`GET {base}/v1/series/{slug}` (same as series load). Parse each string in `volumeUrls`:
+Make one `GET {base}/v1/series/{slug}`. The response must be an object. Missing or non-list `volumeUrls` yields no rows. Use the same volume links for the picker and for `Web` on load, as described in the [on-demand loading handoff](11-manga-tagger-nautiljon-handoff.md).
 
-- Path matching `/volume-{n},{digits}.html` → number `n`
-- Else legacy path `/mangas/volumes/…,{n}.html` (no `/volume-` in the path) → number `n`
+- Accept HTTPS links on `www.nautiljon.com` and `nautiljon.com` without credentials. Resolve paths beginning with a single slash against `https://www.nautiljon.com`.
+- Use the catalog identity rules from [cover retrieval](08-cover-from-provider.md). Accept `/mangas/{slug}/volume-{n},{id}.html` and legacy `/mangas/volumes/{slug},{n}.html` for the selected slug only.
+- Skip malformed entries individually. Keep positive integers only, remove leading zeros, and keep the first valid link per number in source order.
 
-`id` and `number` are the decimal string of `n` with leading zeros dropped on the integer part (`01` → `1`). Duplicate numbers keep the first. A URL that does not match is skipped. Missing or non-list `volumeUrls` yields `[]`.
+Each row has `id` and `number` equal to the normalized number, `title` equal to `Tome {n}`, and empty `date`, `summary` and `cover`. Listing, highlighting, scrolling and cancelling never request volume details.
 
-For each remaining number, `cancel` is checked and then `GET {base}/v1/series/{slug}/volumes/{n}` runs to enrich the row. `title` is `Tome {n}`. When the volume response is OK, `date` is `releaseDateVf` as `YYYY-MM` when that string matches `DD/MM/YYYY`, otherwise `""`; `summary` is `description` HTML-stripped; and `cover` is `cover` when that string is a non-blank absolute HTTPS URL, otherwise `""`. A volume HTTP 404 leaves `date`, `summary`, and `cover` as `""` and is not an error for the list. Any other volume HTTP error raises `ProviderResponseError` and stops the list. The Issues dialog falls back to the series candidate cover when the row `cover` is blank.
 ## load with issue_id and number
 
 ```text
@@ -78,7 +78,7 @@ Behavior is unchanged from [03-metadata-providers.md](03-metadata-providers.md):
 
 ### Nautiljon
 
-1. When `issue_id` is non-blank: it must be digits with integer value at least `1` (same rule as today's volume fetch). Series load runs as today, then the volume page for that number is requested. A volume HTTP 404 raises `ProviderResponseError` with message `nautiljon: could not find an issue` (unlike the silent 404 when enriching from filename alone on unsupported-style series OK paths — here an explicit issue id must resolve). Set patch `Number` to that volume number string.
+1. A non-blank `issue_id` must contain digits with integer value at least `1`. Load the series, then request the volume page for that number. A volume HTTP 404 raises `ProviderResponseError` with message `nautiljon: could not find an issue`. On success, set patch `Number` to that volume number string. Use the first matching valid link in the series response for `Web`. If it disappeared, keep the series `sourceUrl` and the successful volume metadata without additional requests.
 2. When `issue_id` is blank and `mode` is `many`: series load only (`volume_number` omitted, `require_volume` false). Preferred `number` is ignored.
 3. When `issue_id` is blank and `mode` is `one`: preferred number is trimmed `number` when non-blank, else `parse_number(filename_stem)`. When missing, or not a positive integer string, raise `ProviderResponseError` with message `nautiljon: could not find an issue`. Otherwise behave as step 1 with that number as `issue_id`. Fractional filename numbers fail with could not find an issue on this single-volume OK path.
 
@@ -86,7 +86,7 @@ For Nautiljon Select Issue / single-volume OK-by-number, a volume 404 is an erro
 
 ## Shell and jobs
 
-`POST /api/jobs/issues` body `{ "provider", "match_id" }` runs `list_issues` with the same config and client rules as search/load. Progress is `0/1` then `1/1`. Result is `{ "issues": [{ "id", "number", "title", "date", "cover", "summary" }] }`. Job name is `Issues`.
+`POST /api/jobs/issues` body `{ "provider", "match_id", "filename_stem" }` runs `list_issues` with the same config and client rules as search/load. Progress is `0/1` then `1/1`. The optional anchor `filename_stem` defaults to `""`. Return `parse_number(filename_stem)` or `""` as `filename_number`. Result is `{ "filename_number", "issues": [{ "id", "number", "title", "date", "cover", "summary" }] }`. Job name is `Issues`.
 
 `POST /api/jobs/load` body gains optional `issue_id` (default `""`) and optional `count` (default `""`). The job derives preferred `number` from the form: when form `Number` is non-blank and not mixed, that trimmed value; otherwise `None` so the provider falls back to `parse_number(filename_stem)`. It passes `issue_id`, that `number`, and `mode` into `load`. When `count` is non-blank after trim, the shell sets patch `Count` to that string after the provider returns (the Matches series candidate's issue/volume total).
 
@@ -111,7 +111,9 @@ When the form mode is `many` (several volumes selected), Matches omits **Select 
 
 Dismiss Matches clears candidates and issues and cancels a running Search or Issues job started from that flow.
 
-Issues dialog (`IssuesDialog.svelte`), `xl` size, title `{Series} ({Year}) - Select matching issue` using the highlighted candidate's title and year (omit ` (Year)` when year is blank). Lucide `ListOrdered` (or `ScanSearch`) as the title icon. Body: loading spinner `Loading issues…`, or the same two-column layout as Matches with table columns **Issue** / **Date** / **Title**, cover left, summary below the table. Preselect the row whose `number` matches the preferred number (form or stem); if none, the first row. Scroll the issues table so that highlighted row is visible when the list first loads and when arrow keys move the highlight. OK / double-click / Enter starts Load with that `issue_id` and the parent series candidate's `count`. Cancel closes Issues only and returns to Matches with candidates kept.
+Issues dialog (`IssuesDialog.svelte`), `xl` size, title `{Series} ({Year}) - Select matching issue` using the highlighted candidate's title and year (omit ` (Year)` when year is blank). Lucide `ListOrdered` (or `ScanSearch`) as the title icon. Show a loading spinner with `Loading issues…`, then a cover beside the issue table. Comic Vine shows Issue, Date and Title with a summary below. Nautiljon shows Issue and Title with the hint “Volume details are loaded when you confirm your selection.”
+
+For both providers, match the nonblank unmixed form `Number` first. If absent or unmatched, try `filename_number`. If neither matches, highlight the first row. Ignore leading zeros on the integer part and preserve fractional suffixes. Highlighting leaves form values and dirty flags unchanged. Scroll the issues table so that highlighted row is visible when the list first loads and when arrow keys move the highlight. OK / double-click / Enter starts Load with that `issue_id` and the parent series candidate's `count`. Cancel closes Issues only and returns to Matches with candidates kept.
 
 Cover proxy rules for issue covers match Matches (MangaDex and Nautiljon hosts through `/api/cover`; Comic Vine uses the direct URL). When an issue row has a blank `cover`, the Issues dialog shows the series candidate cover instead.
 
@@ -127,12 +129,12 @@ Hermetic MockTransport tests. Cover at least:
 - Comic Vine `load` with `issue_id` hits `/issue/4000-…` and sets `Number` from `issue_number`.
 - Comic Vine `load` without `issue_id` and `mode` `one` matches preferred `number` (and form-preferred number over stem when the shell passes it); missing or unmatched number raises `ProviderResponseError` (`could not find an issue`).
 - Comic Vine `load` without `issue_id` and `mode` `many` hits the volume endpoint only (no issue list or issue fetch).
-- Nautiljon `list_issues` parses `volumeUrls`, sets `title` to `Tome {n}`, and enriches `date`/`summary`/`cover` from each volume page (volume 404 leaves those blank); `load` with `issue_id` `"2"` requests volumes/2 and sets `Number` `2` and `CommunityRating` from `rating` when present; volume 404 raises could not find an issue when resolving by issue.
+- Verify 40 Nautiljon rows from one series request, ordered deduplication, malformed and cross-series links, relative links, and blank preview fields. Confirming issue 3 fetches only that volume after the series read. Check the volume fields, missing-link fallback, explicit 404 error and cancellation between requests.
 - Nautiljon `load` without `issue_id` and `mode` `many` requests the series only (no volume GET).
 - MangaDex, AniList, and Jikan `list_issues` return `[]` with no HTTP.
-- Issues job returns `{ "issues": [...] }`; empty list is success.
+- Issues job returns `{ "filename_number", "issues": [...] }`; empty list is success.
 - Load job passes `issue_id` and `mode` through; preferred number from non-blank form `Number`.
-- `preferredIssueId` picks the matching preferred-number issue (leading-zero-normalized) or the first row.
+- `preferredIssueId` tries form, filename and first row in order, including a nonblank form number missing from the list.
 
 ## Acceptance criteria
 
@@ -142,4 +144,5 @@ Hermetic MockTransport tests. Cover at least:
 - MangaDex, AniList, and Jikan return an empty issue list; the client toasts `No issues available.`
 - A successful issue or number load merges a form patch and does not write an archive. `Number` comes from the chosen issue/volume when that path ran.
 - Cancel checks run before each new HTTP request. Multi-volume save still ignores patch `Number` per the shell shared-field rules.
-- When Issues lists arrive, the preferred-number row (else the first) is highlighted and scrolled into view in the issues table.
+- A Nautiljon picker opening makes one series call and no volume calls. Only confirmation can request the selected volume.
+- On arrival, the first match by form number, then filename number, then the first row is highlighted and scrolled into view.

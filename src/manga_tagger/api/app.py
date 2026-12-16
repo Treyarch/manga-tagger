@@ -133,7 +133,7 @@ class Services:
     list_issues: Callable[..., object]
     load: Callable[..., object]
     build_query: Callable[..., object]
-    parse_number: Callable[..., object]
+    parse_number: Callable[[str], str | None]
     client_factory: Callable[[], httpx.Client]
 
 
@@ -495,6 +495,7 @@ def _register_routes(app: FastAPI) -> None:
                 nautiljon_base_url=config.nautiljon_base_url,
                 nautiljon_api_key=config.nautiljon_api_key,
                 enabled_providers=list(config.enabled_providers),
+                filename_number=state.services.parse_number(body.filename_stem) or "",
                 list_issues=state.services.list_issues,
                 client_factory=state.services.client_factory,
                 cancel=cancel,

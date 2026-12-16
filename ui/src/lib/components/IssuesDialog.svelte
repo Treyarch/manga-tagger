@@ -8,6 +8,8 @@
 
   let {
     series,
+    provider,
+    filenameNumber,
     issues,
     loading,
     busy,
@@ -16,6 +18,8 @@
     onIssue,
   }: {
     series: Candidate;
+    provider: string;
+    filenameNumber: string;
     issues: IssueCandidate[];
     loading: boolean;
     busy: boolean;
@@ -24,7 +28,8 @@
     onIssue: (id: string) => void;
   } = $props();
 
-  let selectedId = $state("");
+  const isNautiljon = $derived(provider === "nautiljon");
+  let selectedId = $derived(preferredIssueId(issues, preferredNumber, filenameNumber));
   let failedCovers = $state(new Set<string>());
   let listEl: HTMLDivElement | undefined = $state();
 
@@ -41,15 +46,6 @@
       ? selected.cover
       : series.cover,
   );
-
-  $effect(() => {
-    if (loading || issues.length === 0) {
-      selectedId = "";
-      return;
-    }
-    if (issues.some((item) => item.id === selectedId)) return;
-    selectedId = preferredIssueId(issues, preferredNumber) ?? "";
-  });
 
   $effect(() => {
     const id = selectedId;
@@ -157,7 +153,9 @@
               >
                 <tr>
                   <th class="w-20 px-2 py-1.5 font-medium">Issue</th>
-                  <th class="w-24 px-2 py-1.5 font-medium">Date</th>
+                  {#if !isNautiljon}
+                    <th class="w-24 px-2 py-1.5 font-medium">Date</th>
+                  {/if}
                   <th class="px-2 py-1.5 font-medium">Title</th>
                 </tr>
               </thead>
@@ -185,9 +183,9 @@
                     <td class="px-2 py-1.5 text-app-text"
                       >{issue.number}</td
                     >
-                    <td class="px-2 py-1.5 text-app-muted"
-                      >{issue.date}</td
-                    >
+                    {#if !isNautiljon}
+                      <td class="px-2 py-1.5 text-app-muted">{issue.date}</td>
+                    {/if}
                     <td
                       class="max-w-0 truncate px-2 py-1.5 text-app-muted"
                       >{issue.title}</td
@@ -197,15 +195,21 @@
               </tbody>
             </table>
           </div>
-          <div
-            class="min-h-24 overflow-y-auto rounded-sm border border-app-strong-border px-3 py-2 text-sm text-app-muted"
-          >
-            <MotionPanel identity={selected?.id} y={0}>
-              {#if selected !== null && selected.summary.trim() !== ""}
-                {selected.summary}
-              {/if}
-            </MotionPanel>
-          </div>
+          {#if isNautiljon}
+            <p class="text-sm text-app-muted">
+              Volume details are loaded when you confirm your selection.
+            </p>
+          {:else}
+            <div
+              class="min-h-24 overflow-y-auto rounded-sm border border-app-strong-border px-3 py-2 text-sm text-app-muted"
+            >
+              <MotionPanel identity={selected?.id} y={0}>
+                {#if selected !== null && selected.summary.trim() !== ""}
+                  {selected.summary}
+                {/if}
+              </MotionPanel>
+            </div>
+          {/if}
         </div>
       </div>
     {/if}

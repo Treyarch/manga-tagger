@@ -20,10 +20,9 @@ from manga_tagger.providers.text import (
     put,
     year_text,
 )
+from manga_tagger.providers.web_id import parse_web
 
 _SLUG_PATH = re.compile(r"/mangas/([^/]+)\.html(?:$|\?)")
-_VOLUME_PATH = re.compile(r"/volume-(\d+),\d+\.html(?:$|\?)", re.I)
-_LEGACY_VOLUME_PATH = re.compile(r"/mangas/volumes/[^/]+,(\d+)\.html(?:$|\?)", re.I)
 _ROLE_SUFFIX = re.compile(r"\s*\([^)]*\)\s*$")
 _ORIGINE_YEAR = re.compile(r"\b(1[0-9]{3}|20[0-9]{2})\b")
 _VF_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
@@ -76,7 +75,7 @@ def list_issues(
     client: httpx.Client,
     cancel: Callable[[], bool] | None = None,
 ) -> list[IssueCandidate]:
-    """Return tankōbon rows from series ``volumeUrls``, enriched per volume."""
+    """Build tankōbon rows entirely from the series response."""
     body = send(
         client,
         _PROVIDER,
@@ -87,58 +86,17 @@ def list_issues(
     )
     if not isinstance(body, dict):
         raise ProviderResponseError("nautiljon: response was not an object")
-    urls = body.get("volumeUrls")
-    if not isinstance(urls, list):
-        return []
-    numbers: list[str] = []
-    seen: set[str] = set()
-    for item in urls:
-        number = _volume_number_from_url(item)
-        if number is None or number in seen:
-            continue
-        seen.add(number)
-        numbers.append(number)
-    issues: list[IssueCandidate] = []
-    for number in numbers:
-        title = f"Tome {number}"
-        date = ""
-        summary = ""
-        cover = ""
-        volume = _volume_body(
-            match_id,
-            number,
-            base_url=base_url,
-            api_key=api_key,
-            client=client,
-            cancel=cancel,
-            require=False,
+    return [
+        IssueCandidate(
+            id=number,
+            number=number,
+            title=f"Tome {number}",
+            date="",
+            cover="",
+            summary="",
         )
-        if volume is not None:
-            date = _volume_date_label(volume.get("releaseDateVf"))
-            summary = plain_summary(volume.get("description")) or ""
-            cover = _volume_cover(volume.get("cover"))
-        issues.append(
-            IssueCandidate(
-                id=number,
-                number=number,
-                title=title,
-                date=date,
-                cover=cover,
-                summary=summary,
-            )
-        )
-    return issues
-
-
-def _volume_date_label(value: object) -> str:
-    text = nonblank(value)
-    if text is None:
-        return ""
-    match = _VF_DATE.fullmatch(text)
-    if match is None:
-        return ""
-    _day, month, year = match.groups()
-    return f"{int(year):04d}-{int(month):02d}"
+        for number in _volume_links(body.get("volumeUrls"), match_id)
+    ]
 
 
 def _volume_cover(value: object) -> str:
@@ -157,6 +115,8 @@ def _rating_text(value: object) -> str | None:
         text = f"{value:.2f}".rstrip("0").rstrip(".")
         return text or None
     return nonblank(value)
+
+
 def load(
     match_id: str,
     *,
@@ -235,7 +195,8 @@ def load(
         put(patch, "CommunityRating", _rating_text(volume.get("rating")))
         if volume_number is not None:
             patch["Number"] = volume_number
-            put(patch, "Web", _volume_url(body.get("volumeUrls"), volume_number))
+            links = _volume_links(body.get("volumeUrls"), match_id)
+            put(patch, "Web", links.get(volume_number))
     elif require_volume:
         raise ProviderResponseError(_NOT_FOUND)
     return patch
@@ -283,32 +244,33 @@ def _volume_body(
     return body
 
 
-def _volume_number_from_url(value: object) -> str | None:
-    text = nonblank(value)
-    if text is None:
-        return None
-    path = urlparse(text).path
-    match = _VOLUME_PATH.search(path)
-    if match is None and "/volume-" not in path.casefold():
-        match = _LEGACY_VOLUME_PATH.search(path)
-    if match is None:
-        return None
-    return str(int(match.group(1)))
-
-
-def _volume_url(urls: object, volume_number: str) -> str | None:
-    """Return the series volumeUrls entry whose number matches ``volume_number``."""
+def _volume_links(urls: object, match_id: str) -> dict[str, str]:
+    """Keep the first usable catalog link for each volume in series order."""
+    links: dict[str, str] = {}
     if not isinstance(urls, list):
-        return None
-    target = str(int(volume_number)) if volume_number.isdigit() else volume_number
+        return links
     for item in urls:
-        text = nonblank(item)
-        if text is None:
+        url = nonblank(item)
+        if url is None or any(char.isspace() for char in url):
             continue
-        number = _volume_number_from_url(text)
-        if number == target:
-            return text
-    return None
+        if url.startswith("/") and not url.startswith("//"):
+            url = "https://www.nautiljon.com" + url
+        try:
+            parsed = urlparse(url)
+            if parsed.username is not None:
+                continue
+            # urllib validates malformed ports only when the port is read.
+            _ = parsed.port
+            identity = parse_web(url)
+        except (ProviderResponseError, ValueError):
+            continue
+        if (
+            identity.provider == _PROVIDER
+            and identity.match_id == match_id
+            and identity.volume_number not in ("", "0")
+        ):
+            links.setdefault(identity.volume_number, url)
+    return links
 
 
 def _candidate(item: object) -> Candidate | None:

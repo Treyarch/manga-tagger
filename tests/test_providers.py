@@ -1613,97 +1613,160 @@ def test_comicvine_load_many_mode_series_only() -> None:
     assert "Number" not in patch
 
 
-def test_nautiljon_list_issues_and_load_issue_id() -> None:
-    series = {
-        "title": "Berserk",
-        "infos": {"titreOriginal": "ベルセルク", "origine": "Japon - 1989"},
-        "synopsis": "Series",
-        "sourceUrl": "https://www.nautiljon.com/mangas/berserk.html",
-        "volumeUrls": [
-            "https://www.nautiljon.com/mangas/berserk/volume-1,3278.html",
-            "https://www.nautiljon.com/mangas/berserk/volume-2,3279.html",
-            "https://www.nautiljon.com/mangas/volumes/berserk,2.html",
-        ],
-        "issues": 41,
-    }
-    volumes = {
-        "1": {
-            "number": 1,
-            "cover": "https://www.nautiljon.com/images/manga_volumes/00/87/3278.webp",
-            "rating": 8.0,
-            "releaseDateVf": "06/10/2004",
-            "description": "Volume <b>one</b>",
-        },
-        "2": {
-            "number": 2,
-            "cover": "https://www.nautiljon.com/images/manga_volumes/00/88/3279.webp",
-            "rating": 7.5,
-            "releaseDateVf": "15/01/2005",
-            "description": "Volume <b>two</b>",
-        },
-    }
-    seen: list[httpx.Request] = []
+_NJ_SERIES = "/v1/series/berserk"
+_NJ_SETTINGS = {
+    "title_languages": ["fr"],
+    "nautiljon_base_url": "https://nj.example",
+    "nautiljon_api_key": "secret",
+}
+
+
+def _list_nautiljon(body: object) -> list[IssueCandidate]:
+    paths = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        path = request.url.path
-        if path.endswith("/volumes/1"):
-            return httpx.Response(200, json=volumes["1"])
-        if path.endswith("/volumes/2"):
-            return httpx.Response(200, json=volumes["2"])
-        return httpx.Response(200, json=series)
+        paths.append(request.url.path)
+        assert request.method == "GET"
+        assert paths == [_NJ_SERIES]
+        assert request.headers["x-api-key"] == "secret"
+        return httpx.Response(200, json=body)
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    with client:
-        found = list_issues(
-            "nautiljon",
-            "berserk",
-            title_languages=["fr"],
-            client=client,
-            nautiljon_base_url="https://nj.example",
-            nautiljon_api_key="secret",
-        )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        rows = list_issues("nautiljon", "berserk", client=client, **_NJ_SETTINGS)
+    assert paths == [_NJ_SERIES]
+    return rows
+
+
+def test_nautiljon_40_volumes_require_only_one_series_request() -> None:
+    urls = [
+        f"https://www.nautiljon.com/mangas/berserk/volume-{n:02},{100+n}.html"
+        for n in range(1, 41)
+    ]
+    assert _list_nautiljon({"volumeUrls": urls}) == [
+        IssueCandidate(str(n), str(n), f"Tome {n}", "", "", "")
+        for n in range(1, 41)
+    ]
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"volumeUrls": None}, {"volumeUrls": "bad"}, {"volumeUrls": {}},
+    {"volumeUrls": []}, {"volumeUrls": [None, 42, "https://[bad", "nonsense"]},
+])
+def test_nautiljon_no_usable_volume_list(body: dict) -> None:
+    assert _list_nautiljon(body) == []
+
+
+def test_nautiljon_invalid_series_response_is_an_error() -> None:
+    with pytest.raises(ProviderResponseError, match="response was not an object"):
+        _list_nautiljon([])
+
+
+@pytest.mark.parametrize("link_disappears", [False, True])
+def test_nautiljon_list_issues_and_load_issue_id(link_disappears: bool) -> None:
+    series_url = "https://www.nautiljon.com/mangas/berserk.html"
+    series = {
+        "title": "Berserk",
+        "sourceUrl": series_url,
+        "synopsis": "Series",
+        "issues": 41,
+        "volumeUrls": [
+            None,
+            "https://[bad",
+            "https://nautiljon.com:bad/mangas/berserk/volume-4,9.html",
+            "https://@nautiljon.com/mangas/berserk/volume-4,9.html",
+            "/mangas/berserk/volume-0,1.html",
+            "/mangas/berserk/volume-1.5,2.html",
+            "https://example.org/mangas/berserk/volume-3,42.html",
+            "http://www.nautiljon.com/mangas/berserk/volume-3,42.html",
+            "https://user@nautiljon.com/mangas/berserk/volume-3,42.html",
+            "//nautiljon.com/mangas/berserk/volume-3,42.html",
+            "/mangas/naruto/volume-3,42.html",
+            "/mangas/volumes/naruto,4.html",
+            "/mangas/berserk/volume-03,42.html",
+            "https://nautiljon.com/mangas/volumes/berserk,02.html",
+            "/mangas/volumes/berserk,3.html",
+            "/mangas/berserk/volume-2,99.html",
+            "/mangas/volumes/berserk,001.html",
+        ],
+    }
+    paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == _NJ_SERIES:
+            return httpx.Response(200, json=series)
+        assert request.url.path == f"{_NJ_SERIES}/volumes/3"
+        return httpx.Response(200, json={
+            "rating": 7.5,
+            "releaseDateVf": "15/01/2005",
+            "description": "Volume <b>three</b>",
+        })
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        found = list_issues("nautiljon", "berserk", client=client, **_NJ_SETTINGS)
+        assert paths == [_NJ_SERIES]
+        assert found == [
+            IssueCandidate(n, n, f"Tome {n}", "", "", "") for n in ("3", "2", "1")
+        ]
+        if link_disappears:
+            series["volumeUrls"] = []
+        paths.clear()
         patch = load(
-            "nautiljon",
-            "berserk",
-            filename_stem="Berserk",
-            title_languages=["ja", "fr"],
-            client=client,
-            nautiljon_base_url="https://nj.example",
-            nautiljon_api_key="secret",
-            issue_id="2",
+            "nautiljon", "berserk", filename_stem="Berserk v01", number="2",
+            issue_id=found[0].id, client=client, **_NJ_SETTINGS,
         )
-    assert found == [
-        IssueCandidate(
-            id="1",
-            number="1",
-            title="Tome 1",
-            date="2004-10",
-            cover="https://www.nautiljon.com/images/manga_volumes/00/87/3278.webp",
-            summary="Volume one",
-        ),
-        IssueCandidate(
-            id="2",
-            number="2",
-            title="Tome 2",
-            date="2005-01",
-            cover="https://www.nautiljon.com/images/manga_volumes/00/88/3279.webp",
-            summary="Volume two",
-        ),
-    ]
-    assert [request.url.path for request in seen[:3]] == [
-        "/v1/series/berserk",
-        "/v1/series/berserk/volumes/1",
-        "/v1/series/berserk/volumes/2",
-    ]
-    assert patch["Series"] == "ベルセルク"
-    assert patch["LanguageISO"] == "ja"
-    assert patch["Number"] == "2"
-    assert patch["Summary"] == "Volume two"
+    assert paths == [_NJ_SERIES, f"{_NJ_SERIES}/volumes/3"]
+    assert patch["Series"] == "Berserk"
+    assert patch["Number"] == "3"
+    assert patch["Summary"] == "Volume three"
     assert patch["CommunityRating"] == "7.5"
     assert patch["Count"] == "41"
-    assert patch["Web"] == "https://www.nautiljon.com/mangas/berserk/volume-2,3279.html"
-    assert any(request.url.path.endswith("/volumes/2") for request in seen)
+    assert (patch["Year"], patch["Month"], patch["Day"]) == ("2005", "1", "15")
+    assert patch["Web"] == (
+        series_url if link_disappears
+        else "https://www.nautiljon.com/mangas/berserk/volume-03,42.html"
+    )
+
+
+@pytest.mark.parametrize(("issue_id", "expected"), [("3", "3"), ("", "42")])
+def test_nautiljon_missing_volume_never_retries_filename(issue_id, expected) -> None:
+    paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == _NJ_SERIES:
+            return httpx.Response(200, json={"title": "Berserk"})
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ProviderResponseError, match="nautiljon: could not find an issue"):
+            load(
+                "nautiljon", "berserk", filename_stem="Berserk v01", number="42",
+                issue_id=issue_id, client=client, **_NJ_SETTINGS,
+            )
+    assert paths == [_NJ_SERIES, f"{_NJ_SERIES}/volumes/{expected}"]
+
+
+def test_nautiljon_cancel_before_list_and_before_confirmed_volume() -> None:
+    paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return httpx.Response(200, json={"title": "Berserk"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ProviderCancelledError):
+            list_issues(
+                "nautiljon", "berserk", client=client, cancel=lambda: True, **_NJ_SETTINGS,
+            )
+        assert paths == []
+        with pytest.raises(ProviderCancelledError):
+            load(
+                "nautiljon", "berserk", filename_stem="", issue_id="3",
+                client=client, cancel=lambda: bool(paths), **_NJ_SETTINGS,
+            )
+    assert paths == [_NJ_SERIES]
+
 
 def _assert_patch(patch: dict[str, str]) -> None:
     assert patch["Title"] == patch["Series"]

@@ -620,6 +620,7 @@ def run_list_issues(
     client_factory: Callable[[], httpx.Client],
     cancel: Cancel,
     progress: Progress,
+    filename_number: str = "",
 ) -> dict[str, object]:
     """List issues or volumes for one series. Does not write an archive."""
     progress(0, 1)
@@ -640,6 +641,7 @@ def run_list_issues(
         client.close()
     progress(1, 1)
     return {
+        "filename_number": filename_number,
         "issues": [
             {
                 "id": item.id,

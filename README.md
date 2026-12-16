@@ -171,7 +171,7 @@ uv run pytest
 uv build --wheel
 ```
 
-The production artifact is `dist/manga_tagger-0.2.2-py3-none-any.whl`. It
+The production artifact is `dist/manga_tagger-<version>-py3-none-any.whl`. It
 contains the compiled Svelte UI and installs the `manga-tagger` command; it does
 not require the source checkout or Node.js at runtime. It also carries the Linux
 desktop entry and both launcher icon formats as wheel shared data. Linux still
@@ -180,7 +180,8 @@ needs the GTK/WebKitGTK system packages listed above.
 For example, install the wheel as an isolated application with:
 
 ```bash
-uv tool install --python 3.13 dist/manga_tagger-0.2.2-py3-none-any.whl
+version=$(uv run python -c 'from manga_tagger import __version__; print(__version__)')
+uv tool install --python 3.13 "dist/manga_tagger-${version}-py3-none-any.whl"
 manga-tagger
 ```
 
@@ -240,5 +241,6 @@ This project is **spec-driven**. Feature behavior lives in [docs/](docs/README.m
 - [Cover from provider](docs/08-cover-from-provider.md)
 - [Keyboard shortcuts](docs/09-keyboard-shortcuts.md)
 - [Application versioning](docs/10-app-versioning.md)
+- [Nautiljon volumes on demand](docs/11-manga-tagger-nautiljon-handoff.md)
 
 Read those before changing scope or behavior.

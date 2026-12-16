@@ -170,6 +170,7 @@ class IssuesRequest(BaseModel):
 
     provider: str
     match_id: str
+    filename_stem: str = ""
 
 
 class LoadRequest(BaseModel):

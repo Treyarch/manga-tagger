@@ -669,7 +669,12 @@ def test_search_and_load_jobs(tmp_path: Path) -> None:
     assert writes == []
 
 
-def test_issues_job(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("extra", "number"), [
+    ({}, ""),
+    ({"filename_stem": "Claymore Chapter 3"}, ""),
+    ({"filename_stem": "[Group] Claymore Tome 03 (Digital)"}, "3"),
+])
+def test_issues_job(tmp_path: Path, extra: dict, number: str) -> None:
     def list_issues(*_args, **_kwargs):
         class Hit:
             id = "10"
@@ -685,11 +690,12 @@ def test_issues_job(tmp_path: Path) -> None:
     with TestClient(app) as client:
         response = client.post(
             "/api/jobs/issues",
-            json={"provider": "comicvine", "match_id": "12345"},
+            json={"provider": "comicvine", "match_id": "12345", **extra},
         )
     assert response.status_code == 200
     assert response.json()["state"] == "succeeded"
     assert response.json()["name"] == "Issues"
+    assert response.json()["result"]["filename_number"] == number
     assert response.json()["result"]["issues"][0]["id"] == "10"
 
 

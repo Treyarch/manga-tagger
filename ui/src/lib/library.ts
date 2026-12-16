@@ -872,20 +872,19 @@ export function normalizeIssueNumber(value: string): string {
   return text.replace(/^0+(?=\d)/, "") || "0";
 }
 
-/** Id of the preferred-number issue, else the first issue, else null. */
+/** Prefer a matching form number, then a filename match, then the first row. */
 export function preferredIssueId(
   issues: Pick<IssueCandidate, "id" | "number">[],
-  preferredNumber: string,
+  formNumber: string,
+  filenameNumber = "",
 ): string | null {
-  if (issues.length === 0) return null;
-  const preferred = preferredNumber.trim();
-  const match =
-    preferred !== ""
-      ? issues.find(
-          (item) => normalizeIssueNumber(item.number) === normalizeIssueNumber(preferred),
-        )
-      : undefined;
-  return (match ?? issues[0]).id;
+  for (const number of [formNumber, filenameNumber]) {
+    if (!number.trim()) continue;
+    const preferred = normalizeIssueNumber(number);
+    const match = issues.find((item) => normalizeIssueNumber(item.number) === preferred);
+    if (match) return match.id;
+  }
+  return issues[0]?.id ?? null;
 }
 
 export function entriesOf(result: unknown): WorkEntry[] {

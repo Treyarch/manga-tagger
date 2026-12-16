@@ -289,7 +289,7 @@ HTTP 200 is still an error when `error` is not `OK` or `status_code` is not `1`.
 
 Nautiljon is reached through a separate wrapper API. The caller passes `nautiljon_base_url` (absolute origin, trailing slash optional) and `nautiljon_api_key`. Every request sets header `X-Api-Key` to that key. A blank base URL or blank API key raises `ProviderUnavailableError` before any request. The message names the missing setting: `The Nautiljon base URL is not set` or `The Nautiljon API key is not set`. When both are blank, the base URL message wins.
 
-Search is `GET {base}/v1/search` with query `q`. Load series is `GET {base}/v1/series/{slug}`. When `parse_number(filename_stem)` returns a positive integer string (digits only, value at least `1`), load also requests `GET {base}/v1/series/{slug}/volumes/{number}` after the series response. A fractional number such as `1.5` skips the volume request. HTTP 404 on the volume request leaves the series patch unchanged and is not an error. Any other volume HTTP error raises `ProviderResponseError`.
+Search is `GET {base}/v1/search` with query `q`. A multi-file Matches load requests only `GET {base}/v1/series/{slug}`. A single-file load resolves the explicit issue, form number or filename number as defined in [06-select-issue.md](06-select-issue.md). A missing or invalid number, including a fraction such as `1.5`, raises `ProviderResponseError` before any request. With a positive integer number, load requests the series and then `GET {base}/v1/series/{slug}/volumes/{number}`. A volume HTTP 404 raises `ProviderResponseError` with `nautiljon: could not find an issue`. No partial patch is returned.
 
 The base URL is trimmed and has a trailing `/` removed before paths are joined. The slug in the path is the `match_id` (percent-encoded path segment).
 
@@ -309,7 +309,7 @@ Load series requires a JSON object with a non-blank `title`. Anything else raise
 | `Penciller`, `CoverArtist` | `extra.Dessinateur` when that string is non-blank. Both keys receive that same value |
 | `AgeRating` | `infos.ageConseille` when non-blank |
 | `CommunityRating` | Volume `rating` on Nautiljon’s /10 scale as a decimal string (for example `8.45`) when a volume page was loaded and `rating` is a number. Omitted when `rating` is null or missing |
-| `Web` | When a volume was loaded, the matching absolute URL from series `volumeUrls` for that volume number. Otherwise series `sourceUrl` |
+| `Web` | For a loaded volume, the first valid link for that series and number in `volumeUrls`, resolved to an absolute HTTPS link per [06-select-issue.md](06-select-issue.md). Otherwise keep series `sourceUrl` |
 | `Count` | Series `issues` when that integer is present |
 | `Manga` | `YesAndRightToLeft` |
 
@@ -329,7 +329,7 @@ There is no sleep and no retry. `httpx.TransportError`, including timeouts, rais
 | `ProviderCancelledError` | `cancel` returns true immediately before a request. That request is not sent |
 | `ProviderTimeoutError` | The client raises `httpx.TransportError` |
 | `ProviderRateLimitError` | The response status is 429 |
-| `ProviderResponseError` | The provider name is unknown, `match_id` is illegal, the status is a different HTTP error (except Nautiljon volume 404), Comic Vine reports failure, or the body has no usable record |
+| `ProviderResponseError` | The provider name is unknown, `match_id` is illegal, the status is a different HTTP error (including a required Nautiljon volume 404), Comic Vine reports failure, or the body has no usable record |
 
 All of these are subclasses of `ProviderError`. `ProviderRateLimitError`, `ProviderTimeoutError`, and `ProviderResponseError` name the provider in the message. None of them write a file.
 

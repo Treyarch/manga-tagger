@@ -733,6 +733,10 @@ describe("jobs and dialogs", () => {
     expect(preferredIssueId(issues, "2")).toBe("b");
     expect(preferredIssueId(issues, "10.5")).toBe("c");
     expect(preferredIssueId(issues, "99")).toBe("a");
+    expect(preferredIssueId(issues, "2", "10.5")).toBe("b");
+    expect(preferredIssueId(issues, "", "002")).toBe("b");
+    expect(preferredIssueId(issues, "99", "010.5")).toBe("c");
+    expect(preferredIssueId(issues, "99", "10.50")).toBe("a");
     expect(preferredIssueId(issues, "")).toBe("a");
     expect(preferredIssueId([], "2")).toBeNull();
   });

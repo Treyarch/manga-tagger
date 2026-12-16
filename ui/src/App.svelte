@@ -134,6 +134,7 @@
   let currentJob = $state<Job | null>(null);
   let candidates = $state<Candidate[]>([]);
   let issues = $state<IssueCandidate[]>([]);
+  let issueFilenameNumber = $state("");
   let issuesSeries = $state<Candidate | null>(null);
   let inspectorLines = $state<string[]>([]);
   let folderError = $state("");
@@ -386,6 +387,8 @@
         toastFrom(job);
         return;
       }
+      const result = job.result as { filename_number?: string };
+      issueFilenameNumber = result.filename_number ?? "";
       issues = found;
       return;
     }
@@ -606,7 +609,7 @@
   }
 
   async function selectIssue(id: string) {
-    if (busy || form?.mode !== "one") return;
+    if (busy || form?.mode !== "one" || anchor === null) return;
     const series = candidates.find((item) => item.id === id);
     if (series === undefined) return;
     issues = [];
@@ -614,6 +617,7 @@
     const job = await postJson<Job>("/api/jobs/issues", {
       provider,
       match_id: id,
+      filename_stem: filenameStem(anchor.name),
     });
     newestIssuesId = job.id;
     watch(job);
@@ -1243,6 +1247,8 @@
 {#if issuesOpen && issuesSeries !== null}
   <IssuesDialog
     series={issuesSeries}
+    {provider}
+    filenameNumber={issueFilenameNumber}
     {issues}
     loading={listingIssues}
     {busy}
