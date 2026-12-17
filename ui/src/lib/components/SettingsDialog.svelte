@@ -54,6 +54,7 @@
 
   let tab = $state<SettingsTabId>("general");
   let direction = $state(12);
+  let kindleProfile = $state(untrack(() => config.kindle_profile ?? "auto"));
   let animateInterface = $state(untrack(() => config.animate_interface));
   let finished = false;
   onDestroy(() => {
@@ -153,6 +154,7 @@
         enabled_providers: scrapers
           .filter((item) => item.enabled)
           .map((item) => item.id),
+        kindle_profile: kindleProfile,
         theme,
         animate_interface: animateInterface,
       };
@@ -232,6 +234,13 @@
             <label class="flex flex-col gap-1">
               <span class="text-xs text-app-muted">Title languages</span>
               <TextInput value={languages} onValue={(value) => (languages = value)} />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-xs text-app-muted">Kindle profile</span>
+              <Select label="Kindle profile" value={kindleProfile} onValue={value=>kindleProfile=value}
+                options={[{value:"auto",label:"Detect automatically"},{value:"basic",label:"Basic · 1072 × 1448"},
+                  {value:"paperwhite",label:"Paperwhite · 1264 × 1680"},{value:"scribe",label:"Scribe · 1860 × 2480"},
+                  {value:"colorsoft",label:"Colorsoft · 1264 × 1680"}]}/>
             </label>
             <dl class="flex flex-col gap-1">
               <dt class="text-xs text-app-muted">Version</dt>

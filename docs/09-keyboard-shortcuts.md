@@ -51,3 +51,7 @@ Unit tests cover every command and preview mapping, both primary modifiers, reje
 - Metadata fields retain normal arrow editing, while `Ctrl+S` and `Cmd+S` save from inside them.
 - Preview arrows stay within the current archive's pages and may repeat while held.
 - Accessible names remain unchanged, while native tooltips expose the available shortcut hints.
+
+## Kindle integration
+
+In the [Kindle view](12-kindle-sync.md), local editing shortcuts are inactive. Escape dismisses the active transfer dialog. List and grid shortcuts still work.

@@ -26,6 +26,7 @@ export type Config = {
   enabled_providers: string[];
   theme: string;
   animate_interface: boolean;
+  kindle_profile?: string;
 };
 
 export type SystemTheme = {

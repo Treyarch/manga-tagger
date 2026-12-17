@@ -118,6 +118,7 @@ class ConfigModel(BaseModel):
     title_languages: list[str]
     enabled_providers: list[str]
     theme: str
+    kindle_profile: str
     animate_interface: bool
 
 
@@ -138,6 +139,7 @@ class ConfigPut(BaseModel):
     title_languages: Any = None
     enabled_providers: Any = None
     theme: Any = None
+    kindle_profile: Any = None
     animate_interface: Any = None
 
 

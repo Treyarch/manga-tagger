@@ -323,3 +323,7 @@ The launcher icon is also presentational. Verify the SVG directly and inspect it
 - The header is three zones: leading brand (mini SVG + `Manga Tagger`), centered action cluster, trailing Settings / Close. The brand is readable in light and dark.
 - `assets/manga-tagger.svg` reproduces the header's closed-tankōbon/tag mark with its blue spine on a stable neutral field, and `assets/manga-tagger-512.png` is a visually matching 512×512 launcher-ready export.
 - A keyboard focus ring is visible on the shared controls.
+
+## Kindle integration
+
+The [Kindle switcher](12-kindle-sync.md) adds a chevron to the My library label. The sidebar footer shows transfer progress in both libraries. Kindle mode replaces local editing controls with device actions and a read-only inspector.

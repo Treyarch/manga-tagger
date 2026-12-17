@@ -81,7 +81,9 @@ Saving metadata for a `.cbr`, or an explicit convert action, produces a `.cbz` b
 - Moving volumes into a series/volume folder layout. Renaming a file in place is in scope.
 - Loose page-image folders, PDF, and archives other than `.cbz` and `.cbr`.
 - Unattended auto-tagging. A scrape proposes a match. A person accepts it, reviews the form, and saves.
-- Accounts, sync, or multi-user access.
+- Accounts, automatic library synchronization, or multi-user access.
+  [Kindle transfers](12-kindle-sync.md) supports explicit copying and removal
+  over USB. Connecting a device alone never changes the books in either library.
 
 ## Performance rules
 
@@ -218,3 +220,7 @@ All resolved. Recorded here so they are not re-opened in feature specs.
 - **What is the app for?** Organize and tag series. It does not read them.
 - **Who reads the files?** The Jellyfin Bookshelf plugin. It reads `.cbz` and `.cbr` like other comic readers and uses `ComicInfo.xml`. The app only prepares the files on disk and does not call Jellyfin.
 - **Does the app own the library?** No. It updates files on disk. Reading, and any server client, are out of scope.
+
+## Kindle transfers
+
+[Kindle transfers](12-kindle-sync.md) extends the desktop app with explicit local USB exports. KFX is device output only. Page processing for export leaves the source archives intact. The optional external converter runs as a child process. The local library continues to index CBZ and CBR only.

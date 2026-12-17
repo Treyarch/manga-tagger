@@ -29,8 +29,9 @@ def main() -> None:
     port, close = serve(app)
     try:
         enqueue_startup_scan(app)
-        open_window(f"http://127.0.0.1:{port}/")
+        open_window(f"http://127.0.0.1:{port}/", lambda: app.state.box.kindle.busy)
     finally:
+        app.state.box.kindle.shutdown()
         app.state.box.runner.shutdown()
         close()
 

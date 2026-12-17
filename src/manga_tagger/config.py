@@ -23,7 +23,9 @@ _KNOWN_KEYS = (
     "enabled_providers",
     "theme",
     "animate_interface",
+    "kindle_profile",
 )
+_PROFILES = ("auto", "basic", "paperwhite", "scribe", "colorsoft")
 _THEMES = frozenset({"system", "light", "dark"})
 _DEFAULT_LANGUAGES = ["fr", "en"]
 _DEFAULT_PROVIDERS = list(PROVIDER_IDS)
@@ -61,6 +63,7 @@ class AppConfig:
     enabled_providers: list[str] = field(
         default_factory=lambda: list(_DEFAULT_PROVIDERS)
     )
+    kindle_profile: str = "auto"
     animate_interface: bool = False
     theme: str = "system"
     extra: dict[str, object] = field(default_factory=dict)
@@ -80,6 +83,7 @@ class AppConfig:
             "title_languages": list(self.title_languages),
             "enabled_providers": list(self.enabled_providers),
             "theme": self.theme,
+            "kindle_profile": self.kindle_profile,
             "animate_interface": self.animate_interface,
         }
 
@@ -195,6 +199,9 @@ def load_config(path: Path) -> AppConfig:
             if isinstance(data.get("animate_interface"), bool)
             else False
         ),
+        kindle_profile=(
+            data["kindle_profile"] if data.get("kindle_profile") in _PROFILES else "auto"
+        ),
         theme=_load_theme(data.get("theme", "system")),
         extra=extra,
     )
@@ -250,6 +257,7 @@ def apply_put(config: AppConfig, updates: Mapping[str, object]) -> AppConfig:
         nautiljon_api_key=str(current["nautiljon_api_key"]),
         title_languages=list(current["title_languages"]),  # type: ignore[arg-type]
         enabled_providers=list(current["enabled_providers"]),  # type: ignore[arg-type]
+        kindle_profile=str(current["kindle_profile"]),
         theme=str(current["theme"]),
         animate_interface=bool(current["animate_interface"]),
         extra=dict(config.extra),
@@ -264,6 +272,10 @@ def _put_value(key: str, value: object) -> object:
     if key == "scan_subfolders":
         if not isinstance(value, bool):
             raise ConfigError("scan_subfolders must be a boolean")
+        return value
+    if key == "kindle_profile":
+        if value not in _PROFILES:
+            raise ConfigError("Unknown Kindle profile")
         return value
     if key == "animate_interface":
         if not isinstance(value, bool):

@@ -4,7 +4,7 @@ import socket
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
@@ -14,6 +14,9 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from starlette.requests import Request
 
 from manga_tagger import __version__
+from manga_tagger.api.kindle import register_kindle
+from manga_tagger.kindle.device import KindleError
+from manga_tagger.kindle.service import Kindle
 from manga_tagger.api.models import (
     AppInfoModel,
     CacheClearResponse,
@@ -151,6 +154,7 @@ class AppState:
     destroy_window: Callable[[], None] | None = None
     system_theme: Callable[[], SystemTheme | None] = read_system_theme
     startup_job_id: str | None = None
+    kindle: Kindle = field(init=False)
 
 
 def default_services() -> Services:
@@ -226,6 +230,7 @@ def create_app(
     )
     app.state.box = state
     _register_errors(app)
+    register_kindle(app, state)
     _register_routes(app)
     return app
 
@@ -305,6 +310,7 @@ def _register_errors(app: FastAPI) -> None:
 
     for exception_type, status in (
         (ConfigError, 400),
+        (KindleError, 409),
         (ShellError, 400),
         (ArchiveError, 400),
         (RemoteCoverError, 400),
@@ -425,6 +431,8 @@ def _register_routes(app: FastAPI) -> None:
 
     @app.post("/api/window/close", status_code=204)
     def post_window_close() -> Response:
+        if _state(app).kindle.busy:
+            raise KindleError("Wait for Kindle transfers to finish.")
         state = _state(app)
         if state.destroy_window is None:
             raise WindowUnavailableError("Window close is unavailable.")
@@ -536,6 +544,7 @@ def _register_routes(app: FastAPI) -> None:
         state = _state(app)
         validate_save(body.mode, body.paths, body.patch, state.config.library_roots)
 
+        @state.kindle.protect(body.paths)
         def fn(cancel, progress):
             config = state.config
             volumes = state.services.list_volumes(str(state.index_path))
@@ -566,6 +575,7 @@ def _register_routes(app: FastAPI) -> None:
         state = _state(app)
         validate_rename(body.directory, body.paths, state.config.library_roots)
 
+        @state.kindle.protect(body.paths, body.directory)
         def fn(cancel, progress):
             return run_rename(
                 directory=body.directory,
@@ -617,6 +627,7 @@ def _register_routes(app: FastAPI) -> None:
         for path in body.paths:
             ensure_inside(path, state.config.library_roots)
 
+        @state.kindle.protect(body.paths)
         def fn(cancel, progress):
             config = state.config
             return run_convert(
@@ -640,6 +651,7 @@ def _register_routes(app: FastAPI) -> None:
         state = _state(app)
         ensure_inside(body.path, state.config.library_roots)
 
+        @state.kindle.protect([body.path])
         def fn(cancel, progress):
             config = state.config
             return run_cover(

@@ -29,7 +29,7 @@ def pick_folder() -> str | None:
     return chosen[0]
 
 
-def open_window(url: str) -> None:
+def open_window(url: str, transferring=lambda: False) -> None:
     """Open the Manga Tagger window on the API origin and block until it closes.
 
     Args:
@@ -37,6 +37,13 @@ def open_window(url: str) -> None:
             A drop on ``#places`` dispatches ``folders-dropped``.
     """
     window = webview.create_window("Manga Tagger", url, width=1280, height=800)
+    def guard_close():
+        if transferring():
+            window.evaluate_js("window.dispatchEvent(new Event('kindle-close'))")
+            return False
+        return True
+
+    window.events.closing += guard_close
     window.events.loaded += lambda: _bind_folder_drop(window)
     webview.start()
 

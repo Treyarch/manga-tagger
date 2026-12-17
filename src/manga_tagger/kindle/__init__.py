@@ -1,0 +1,1 @@
+"""USB Kindle transfer support."""

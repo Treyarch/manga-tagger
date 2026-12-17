@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import {
+    Check, ChevronDown, Tablet, Upload, ArrowUpFromLine,
     FileArchive,
     Folder,
     FolderMinus,
@@ -22,6 +23,10 @@
     type Config,
     type SystemTheme,
   } from "./lib/api";
+  import { KindleClient } from "./lib/kindle.svelte";
+  import KindleDialogs from "./lib/components/KindleDialogs.svelte";
+  import KindleShelf from "./lib/components/KindleShelf.svelte";
+  import KindleSidebar from "./lib/components/KindleSidebar.svelte";
   import BrandMark from "./lib/components/BrandMark.svelte";
   import Button from "./lib/components/Button.svelte";
   import Dialog from "./lib/components/Dialog.svelte";
@@ -110,6 +115,8 @@
   } from "./lib/shortcuts";
 
   type PendingNavigation =
+    | { type: "kindle" }
+    | { type: "send"; paths: string[] }
     | { type: "place"; path: string | null }
     | { type: "volume"; path: string; shift: boolean; toggle: boolean }
     | { type: "exclude-folder"; path: string };
@@ -122,6 +129,31 @@
     appVersion,
   }: { initialConfig: Config; initialSystemTheme: SystemTheme | null; appVersion: string | null } = $props();
 
+  const kindle = new KindleClient();
+  let switcher = $state<{x:number;y:number}|null>(null);
+  const transfers = $derived(kindle.state.queue);
+  const completed = $derived(transfers.filter(i=>i.state==="Sent" || i.state==="Skipped").length);
+  const progress = $derived(Math.round((100*completed+(kindle.active?.progress??0))/Math.max(1,transfers.length)));
+
+  function send(paths:string[]) {
+    if (!paths.length || !kindle.canSend || busy) return;
+    if (formIsDirty(form) && paths.some(path=>selection.paths.includes(path))) {
+      kindle.paths = paths;
+      kindle.modal = "draft";
+    } else void kindle.preview(paths);
+  }
+
+  function showLocal(path:string) {
+    if (!volumes.some(v=>v.path===path)) {
+      pushToast("This book is no longer in My library.", "error");
+      return;
+    }
+    kindle.mode = false;
+    selectedPlace = null;
+    selection = {paths:[path],anchor:path};
+    rebuildForm();
+  }
+
   let config = $state(untrack(() => initialConfig));
   let systemTheme = $state<SystemTheme | null>(untrack(() => initialSystemTheme));
   let places = $state<Place[]>([]);
@@ -129,6 +161,7 @@
   let selectedPlace = $state<string | null>(null);
   let view = $state<"list" | "grid">("list");
   let selection = $state<Selection>({ paths: [], anchor: null });
+  const sendingSelected = $derived(selection.paths.includes(kindle.active?.path ?? ""));
   let form = $state<InspectorForm | null>(null);
   let provider = $state("mangadex");
   let currentJob = $state<Job | null>(null);
@@ -199,7 +232,7 @@
     }),
   );
   const formLocked = $derived(
-    currentJob !== null &&
+    sendingSelected || currentJob !== null &&
       isBusy(currentJob) &&
       (currentJob.name === "Load" || currentJob.name === "Save" || currentJob.name === "Cover"),
   );
@@ -215,7 +248,7 @@
   );
   const coverActions = $derived(form?.mode === "one" && anchor !== null);
   const coverActionsDisabled = $derived(
-    busy || coverStarting ||
+    busy || sendingSelected || coverStarting ||
       anchor === null ||
       !canFetchCoverFromWeb(formWeb, config) ||
       !requestsPage(anchor),
@@ -412,6 +445,10 @@
     if (job.name === "Save" && pendingNavigation !== null) {
       if (saveAllowsPendingNavigation(job)) {
         const pending = pendingNavigation;
+        if (pending.type==="send") {
+          const saved = entriesOf(job.result);
+          pending.paths = pending.paths.map(p=>saved.find(e=>e.path===p)?.output_path || p);
+        }
         applyNavigation(pending);
       } else {
         pendingNavigation = null;
@@ -493,6 +530,15 @@
   }
 
   function applyNavigation(pending: PendingNavigation) {
+    if (pending.type === "kindle" || pending.type === "send") {
+      dismissUnsaved();
+      if (pending.type === "send") void kindle.preview(pending.paths);
+      else {
+        rebuildForm();
+        kindle.mode = true;
+      }
+      return;
+    }
     if (pending.type === "exclude-folder") {
       pendingNavigation = null;
       unsavedOpen = false;
@@ -640,7 +686,7 @@
   }
 
   async function save() {
-    if (form === null || selection.paths.length === 0 || busy) return;
+    if (form === null || selection.paths.length === 0 || busy || sendingSelected) return;
     inspectorLines = [];
     await startJob("/api/jobs/save", {
       paths: selection.paths,
@@ -751,7 +797,12 @@
   }
 
   function onShortcutKeydown(event: KeyboardEvent) {
+    if (kindle.modal) {
+      if (event.key==="Escape") {event.preventDefault(); kindle.modal="";}
+      return;
+    }
     const shortcut = appShortcut(event);
+    if (kindle.mode && (shortcut==="save" || shortcut==="rename" || shortcut==="scan")) return;
     if (shortcut === null) return;
     event.preventDefault();
     if (event.repeat) return;
@@ -840,6 +891,7 @@
   }
 
   function onFoldersDropped(event: Event) {
+    if (kindle.mode) return;
     const detail = event instanceof CustomEvent ? event.detail : null;
     void addRoots(folderDropRequest(detail).paths);
   }
@@ -848,6 +900,10 @@
     const stopMotion = watchReducedMotion(window.matchMedia("(prefers-reduced-motion: reduce)"));
     constrainSidebarWidth();
     void loadShelf();
+    void kindle.poll();
+    const kindleTimer = setInterval(()=>void kindle.poll(), 1000);
+    const onClose = ()=>void kindle.finish("close");
+    window.addEventListener("kindle-close",onClose);
     void getJson<Job | null>("/api/jobs/startup")
       .then((startup) => {
         if (startup) watch(startup);
@@ -860,6 +916,8 @@
     }, POLL_MS);
     window.addEventListener("folders-dropped", onFoldersDropped);
     return () => {
+      clearInterval(kindleTimer);
+      window.removeEventListener("kindle-close",onClose);
       stopMotion();
       clearInterval(timer);
       window.removeEventListener("folders-dropped", onFoldersDropped);
@@ -904,6 +962,9 @@
       <BrandMark />
     </div>
     <div class="flex items-center gap-1">
+      {#if kindle.mode}
+        <span class="mr-3 flex items-center gap-2 text-sm"><Tablet size={17}/>Kindle · {kindle.state.books.length} books</span>
+      {:else}
       <div class="w-40 shrink-0">
         <Select
           label="Provider"
@@ -925,7 +986,7 @@
         icon
         label="Save"
         tooltip={shortcutTooltip("Save", SHORTCUT_HINTS.save)}
-        disabled={busy || selection.paths.length === 0}
+        disabled={busy || sendingSelected || selection.paths.length === 0}
         onclick={save}
       >
         <Save size={20} />
@@ -939,7 +1000,7 @@
       >
         <Pencil size={20} />
       </Button>
-      <Button icon label="Convert CBR" disabled={busy || selectedCbr === 0} onclick={requestConvert}>
+      <Button icon label="Convert CBR" disabled={busy || sendingSelected || selectedCbr === 0} onclick={requestConvert}>
         <FileArchive size={20} />
       </Button>
       <Button
@@ -951,6 +1012,9 @@
       >
         <RefreshCw size={20} />
       </Button>
+      <Button icon label="Send to Kindle" disabled={!kindle.canSend || busy || !selection.paths.length}
+        onclick={()=>send(selection.paths)}><Upload size={19}/></Button>
+      {/if}
       <Button
         icon
         label="List view"
@@ -983,7 +1047,7 @@
         icon
         label="Close"
         onclick={() => {
-          void postJson("/api/window/close").catch(() => undefined);
+          void kindle.finish("close");
         }}
       >
         <X size={20} />
@@ -997,7 +1061,7 @@
     <nav
       id="places"
       style:width={`${sidebarWidth}px`}
-      class="relative w-60 shrink-0 overflow-y-auto {dragDepth > 0
+      class="relative flex w-60 shrink-0 flex-col overflow-hidden {dragDepth > 0
         ? 'bg-app-selection'
         : 'bg-app-window'}"
       ondragenter={(event) => {
@@ -1015,6 +1079,26 @@
         dragDepth = 0;
       }}
     >
+      <div class="relative z-10 flex h-9 shrink-0 items-center gap-1 px-2">
+        <button type="button" aria-haspopup="menu" aria-expanded={!!switcher}
+          class="flex min-w-0 items-center gap-1 text-sm text-app-muted hover:text-app-text"
+          onclick={e=>{const rect=e.currentTarget.getBoundingClientRect(); switcher={x:rect.left,y:rect.bottom+4}}}>
+          {kindle.mode?"Kindle":"My library"} <ChevronDown size={14}/>
+        </button>
+        <span class="ml-auto">
+          {#if kindle.mode}
+            <Button icon label="Eject Kindle" disabled={!kindle.connected || !!kindle.after} onclick={()=>kindle.finish("eject")}>
+              <ArrowUpFromLine size={16}/>
+            </Button>
+          {:else}
+            <Button icon label="Add folder" onclick={() => void addFolder()}><FolderPlus size={16}/></Button>
+          {/if}
+        </span>
+      </div>
+      <div class="relative min-h-0 flex-1 overflow-y-auto">
+      {#if kindle.mode}
+        <KindleSidebar client={kindle}/>
+      {:else}
       <button
         type="button"
         aria-label="Show whole library"
@@ -1025,16 +1109,6 @@
           if (selectedPlace !== null) onPlace(null);
         }}
       ></button>
-      <div class="pointer-events-none relative z-10 flex h-9 items-center gap-1 px-2">
-        <span class="min-w-0 flex-1 truncate text-sm text-app-muted"
-          >My library</span
-        >
-        <span class="pointer-events-auto">
-          <Button icon label="Add folder" onclick={() => void addFolder()}>
-            <FolderPlus size={16} />
-          </Button>
-        </span>
-      </div>
       {#if folderError}
         <p class="pointer-events-none relative z-10 px-2 pb-1 text-xs text-app-text">{folderError}</p>
       {/if}
@@ -1058,6 +1132,15 @@
           <span class="truncate">{place.label}</span>
         </button>
       {/each}
+      {/if}
+      </div>
+      {#if transfers.length}
+        <button class="relative z-10 flex shrink-0 flex-col gap-1 border-t border-app-border p-3 text-left text-xs hover:bg-app-quiet-hover" onclick={()=>kindle.modal="queue"}>
+          <span class="flex w-full items-center gap-1"><Upload size={14}/>{kindle.state.busy?"Sending to Kindle":"Kindle transfers"}<span class="ml-auto">{completed}/{transfers.length}</span></span>
+          <progress class="h-1 w-full accent-app-accent" max="100" value={progress}></progress>
+          <span class="w-full truncate text-app-muted">{kindle.after?"Waiting to "+kindle.after:kindle.active?.title ?? (completed===transfers.length?"Finished":"Review queue")}</span>
+        </button>
+      {/if}
     </nav>
     <button
       bind:this={sidebarResizeHandle}
@@ -1087,6 +1170,11 @@
           : 'bg-app-border group-hover:bg-app-strong-border group-focus-visible:bg-app-strong-border'}"
       ></span>
     </button>
+    {#if kindle.mode}
+      {#key kindle.state.device}
+        <KindleShelf client={kindle} {view} {showLocal}/>
+      {/key}
+    {:else}
     <main class="min-w-0 flex-1 overflow-y-auto bg-app-view">
       <MotionPanel identity={`${selectedPlace}:${view}`} extra={visible.length === 0 ? "h-full" : "min-h-full"} contentClass={visible.length === 0 ? "h-full" : ""}>
         {#if visible.length === 0}
@@ -1099,7 +1187,7 @@
               <li
                 class="truncate px-2 pt-3 pb-1 text-sm text-app-muted"
               >
-                {seriesGroupLabel(group.series)}
+                {seriesGroupLabel(group.series)} {@render sendSeries(group.volumes)}
               </li>
               {#each group.volumes as row, index (row.path)}
                 <li>
@@ -1131,7 +1219,7 @@
                         fallback
                       />
                     </span>
-                    <span class="min-w-0 flex-1 truncate text-sm">{row.name}</span>
+                    <span class="min-w-0 flex-1 truncate text-sm">{row.name}</span>{@render kindleStatus(row.path)}
                   </button>
                 </li>
               {/each}
@@ -1144,7 +1232,7 @@
                 <h3
                   class="truncate text-sm text-app-muted"
                 >
-                  {seriesGroupLabel(group.series)}
+                  {seriesGroupLabel(group.series)} {@render sendSeries(group.volumes)}
                 </h3>
                 <ul class="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
                   {#each group.volumes as row (row.path)}
@@ -1174,7 +1262,7 @@
                             ? 'bg-app-selection'
                             : ''}"
                         >
-                          {row.name}
+                          {@render kindleStatus(row.path)} {row.name}
                         </span>
                       </button>
                     </li>
@@ -1198,7 +1286,7 @@
           coverRevision={anchor ? coverRevisions[anchor.path] ?? "" : ""}
           {coverActions}
           {coverActionsDisabled}
-          shortcutsDisabled={activeModal !== null}
+          shortcutsDisabled={activeModal !== null || !!kindle.modal}
           {onEdit}
           {onToggleLock}
           onReplaceCover={() => void runCover("replace")}
@@ -1206,8 +1294,48 @@
         />
       </MotionPanel>
     </aside>
+    {/if}
   </div>
 </div>
+
+{#snippet sendSeries(rows:Volume[])}
+  {#if kindle.connected}
+    <button class="ml-2 inline-flex items-center align-middle hover:text-app-text disabled:opacity-40"
+      aria-label="Send series to Kindle" title="Send series to Kindle" disabled={!kindle.canSend || busy}
+      onclick={()=>send(rows.map(row=>row.path))}><Upload size={14}/></button>
+  {/if}
+{/snippet}
+
+{#snippet kindleStatus(path:string)}
+  {@const book = kindle.copies.get(path)}
+  {#if book}
+    <span title={book.updated?"Updated locally":"On Kindle"} class="relative inline-flex shrink-0 align-middle text-app-muted">
+      <Tablet size={14}/>
+      {#if book.updated}<span class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-amber-400"></span>{/if}
+    </span>
+  {/if}
+{/snippet}
+
+{#if switcher}
+  <ContextMenu x={switcher.x} y={switcher.y} label="Choose library"
+    items={[{id:"local",label:"My library"},{id:"device",label:"Kindle · "+(kindle.connected?"Connected":"Disconnected")}]}
+    onDismiss={()=>switcher=null}
+    onSelect={id=>{
+      switcher=null;
+      if (id==="local") kindle.mode=false;
+      else if (!kindle.mode) requestNavigation({type:"kindle"});
+    }}>
+    {#snippet icon(id)}
+      {#if (id==="device")===kindle.mode}<Check size={16}/>{:else}<span class="size-4"></span>{/if}
+    {/snippet}
+  </ContextMenu>
+{/if}
+
+<KindleDialogs client={kindle} save={()=>{
+  kindle.modal="";
+  pendingNavigation={type:"send", paths:kindle.paths};
+  void saveForPendingNavigation();
+}}/>
 
 {#if placeContextMenu}
   {#key `${placeContextMenu.path}:${placeContextMenu.x}:${placeContextMenu.y}`}
@@ -1215,17 +1343,24 @@
       x={placeContextMenu.x}
       y={placeContextMenu.y}
       items={[
+        { id:"send",label:"Send series to Kindle",disabled:busy || !kindle.canSend },
         { id: "remove", label: "Remove folder", disabled: busy },
       ]}
       label="Folder actions"
       onDismiss={() => (placeContextMenu = null)}
       onSelect={(id) => {
+        if (id==="send") {
+          send(volumesForShelf(volumes,placeContextMenu!.path).map(row=>row.path));
+          placeContextMenu=null;
+        }
         if (id === "remove") requestRemoveFolder(placeContextMenu!.path);
       }}
     >
       {#snippet icon(id)}
         {#if id === "remove"}
           <FolderMinus size={16} />
+        {:else}
+          <Upload size={16}/>
         {/if}
       {/snippet}
     </ContextMenu>

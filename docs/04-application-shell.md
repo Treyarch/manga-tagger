@@ -550,3 +550,7 @@ All resolved. Recorded here so they are not re-opened.
 - **How does the UI hear about background work?** It polls the job every 500 milliseconds. A second job is refused while one is queued or running. Tests use an inline runner and do not sleep.
 - **Where is the page preview?** The inspector image is one page of the anchor volume. Thumbnails are a separate request.
 - **Is there a library filter in the header?** No. Series count stays small enough that the shelf lists every volume for the current place. The provider select and Scrape search catalogs, not the local shelf.
+
+## Kindle integration
+
+The [Kindle transfer queue](12-kindle-sync.md) runs independently of the ordinary job runner. It reserves the active archive against writes, keeps navigation available and drains active device writes before shutdown. Switching libraries honors the existing draft guard.

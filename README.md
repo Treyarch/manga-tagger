@@ -26,6 +26,46 @@ One process starts a localhost FastAPI server and a [pywebview](https://pywebvie
 - Renames archives in place from a previewed template and converts `.cbr` files to verified `.cbz` files.
 - Keeps page data compressed as-is during metadata writes, uses atomic replacements, and updates only after explicit user actions.
 - Offers list/grid views, light/dark/System themes, optional motion, and desktop keyboard shortcuts.
+- Sends selected volumes or series to a USB Kindle as fixed-layout KFX books. Browse the Kindle offline and manage transferred copies separately from the local library.
+
+## Kindle transfers on Linux
+
+Install GIO, GVfs with MTP and FUSE support, and udev. On Arch the packages
+include `glib2`, `gvfs`, `gvfs-mtp` and `fuse3`. The app uses the desktop
+session to mount the device. Older USB mass-storage Kindles use the same
+desktop volume service.
+
+Conversion uses an optional external installation of
+[Kindle Comics KFX Gen](https://github.com/Exhen/kckfxgen). The following
+commands install the revision tested on an 11th-generation Kindle Basic.
+Run them once for a fresh installation.
+
+```bash
+converter="${XDG_DATA_HOME:-$HOME/.local/share}/manga-tagger/kckfxgen"
+git clone https://github.com/Exhen/kckfxgen.git "$converter"
+git -C "$converter" checkout --detach 9cd994787ae852d30dc1e28e4f0ed60024ea9c29
+uv venv --python 3.13 "$converter/.venv"
+uv pip install --python "$converter/.venv/bin/python" -r "$converter/requirements.txt"
+```
+
+A compatible `kckfxgen` executable on PATH also works. Set `MANGA_TAGGER_KFX`
+to an executable path to override discovery. The converter runs locally
+and receives a temporary copy of the processed pages.
+
+1. Connect the Kindle over USB. Open the **My library** dropdown and choose
+   **Kindle** to see books, available space and the eject action. Select a
+   destination if several Kindles are connected. For an unknown model, choose
+   a screen profile under **Settings → General → Kindle profile**.
+2. In **My library**, select volumes and click **Send to Kindle**, or use
+   the upload icon on a series. Review the transfer list. Existing books
+   are skipped unless you choose to update or replace them. The sidebar
+   footer opens the queue.
+3. In **Kindle**, select managed books to remove their copies. Keep the
+   companion JSON records beside the KFX files under `documents/Manga Tagger/`.
+   A missing record or changed file protects the book from removal.
+4. Eject before unplugging. The last inventory and available cover thumbnails
+   stay on this computer under the app data directory in `kindle/`. Unmanaged
+   books use filenames and a placeholder when no cover is available.
 
 ## Requirements
 

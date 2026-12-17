@@ -54,6 +54,7 @@ def test_missing_config_returns_defaults(tmp_path: Path) -> None:
         "enabled_providers",
         "theme",
         "animate_interface",
+        "kindle_profile",
     }
 
 
