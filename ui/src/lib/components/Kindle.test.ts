@@ -57,9 +57,33 @@ afterEach(async () => {
 });
 
 describe("Kindle", () => {
-  it.each(["connected", "disconnected"])("shows the %s state in the switcher and restores local actions", async (state) => {
+  it("starts offline and keeps transfer failures separate from connection status", () => {
+    const c = new KindleClient();
+    expect(c.connectionLabel).toBe("Disconnected");
+    c.state.device = "reader";
+    c.state.queue = [{ ...entry, state: "Failed", detail: "Conversion failed", progress: 0 }];
+    expect(c.connectionLabel).toBe("Connected");
+  });
+
+  it.each([
+    ["Connected", "bg-green-600"],
+    ["Disconnected", "bg-gray-500"],
+    ["Choose a Kindle", "bg-gray-500"],
+    ["Connection error", "bg-red-600"],
+  ])("shows %s in the Kindle menu and heading and restores local actions", async (label, color) => {
     const c = client();
-    if (state === "disconnected") c.state.device = "";
+    if (label !== "Connected") c.state.device = "";
+    if (label === "Choose a Kindle" || label === "Connection error") {
+      c.state.devices = ["a", "b"].map((id) => ({ id, profile: "Basic" }));
+    }
+    if (label === "Connection error") c.state.error = "Unable to scan device";
+    function expectDot() {
+      const dot = button("Kindle")!.querySelector('[role="img"]');
+      expect(dot?.getAttribute("aria-label")).toBe(label);
+      expect(dot?.getAttribute("title")).toBe(label);
+      expect(dot?.classList.contains("rounded-full")).toBe(true);
+      expect(dot?.classList.contains(color)).toBe(true);
+    }
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -101,19 +125,12 @@ describe("Kindle", () => {
     await vi.waitFor(() =>
       expect(document.querySelector('[aria-label="Send to Kindle"]')).toBeTruthy(),
     );
+    expect(button("My library")!.querySelector('[role="img"]')).toBeNull();
     button("My library")!.click();
-    const label = state === "connected" ? "Kindle" : "Kindle · Disconnected";
-    await vi.waitFor(() => expect(button(label)).toBeTruthy());
-    const dot = button(label)!.querySelector('[role="img"][aria-label="Connected"]');
-    if (state === "connected") {
-      expect(dot?.classList.contains("rounded-full")).toBe(true);
-      expect(dot?.classList.contains("bg-green-600")).toBe(true);
-      expect(dot?.getAttribute("title")).toBe("Connected");
-    } else {
-      expect(dot).toBeNull();
-    }
-    button(label)!.click();
+    await vi.waitFor(expectDot);
+    button("Kindle")!.click();
     await tick();
+    expectDot();
     expect(document.querySelector('[aria-label="Add folder"]')).toBeNull();
     expect(document.querySelector('[aria-label="Eject Kindle"]')).toBeTruthy();
     button("Kindle")!.click();
@@ -199,6 +216,7 @@ describe("Refresh Kindle", () => {
     refresh.click();
     await tick();
     expect(refresh.disabled).toBe(true);
+    expect(c.connectionLabel).toBe("Connected");
     expect(document.body.textContent).toContain("Refreshing");
     refresh.click();
     expect(fetch).toHaveBeenCalledTimes(1);

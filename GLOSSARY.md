@@ -20,6 +20,10 @@ _Avoid_: Confirmed issue number
 The image representing a series as a whole. It can differ from the cover of the highlighted issue.
 _Avoid_: Issue cover
 
+**Connected Kindle**:
+The Kindle currently selected and accessible to Manga Tagger. When several Kindles are detected, the user may need to choose one before it becomes connected.
+_Avoid_: Detected Kindle
+
 **Kindle library**:
 The books stored on a connected Kindle under its documents folder.
 _Avoid_: Amazon account library

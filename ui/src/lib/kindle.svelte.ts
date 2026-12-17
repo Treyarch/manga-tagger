@@ -98,6 +98,12 @@ export class KindleClient {
     ),
   );
   connected = $derived(!!this.state.device);
+  connectionLabel = $derived.by(() => {
+    if (this.state.error) return "Connection error";
+    if (this.connected) return "Connected";
+    if (this.state.devices.length > 1) return "Choose a Kindle";
+    return "Disconnected";
+  });
   canSend = $derived(this.connected && !this.state.busy && !this.pending && !this.after);
   eligible = $derived(
     this.plan?.entries.filter((e) => !e.skip && (!e.previous || this.replace)).length ?? 0,

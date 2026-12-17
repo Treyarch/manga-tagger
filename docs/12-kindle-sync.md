@@ -52,9 +52,23 @@ inventory when disconnected. Ignore older status requests that finish
 after the refresh starts.
 
 The **My library** heading becomes a dropdown with a chevron and a check
-beside the active library. When connected, show a small green circle after
-**Kindle** with **Connected** as its accessible label and tooltip. Keep
-**Kindle · Disconnected** when offline. **Kindle** switches the sidebar and main pane to
+beside the active library. Always label the device row **Kindle**. Show a
+small dot after the name in the menu and in the sidebar heading when
+Kindle is selected. Keep **My library** free of device indicators.
+
+| Device state | Dot | Tooltip and accessible label |
+| --- | --- | --- |
+| Selected and accessible | Green | Connected |
+| Startup or no device | Gray | Disconnected |
+| Multiple devices awaiting selection | Gray | Choose a Kindle |
+| Device detection, access, inventory scan or status check failed | Red | Connection error |
+
+Keep the last known dot while checking or refreshing. A connection error
+takes precedence over a pending choice. A failed transfer alone leaves the
+connection indicator unchanged. Keep the explicit **Disconnected** text
+in the offline sidebar and shelf.
+
+**Kindle** switches the sidebar and main pane to
 the device, with list and cover grid views. Switching back restores the
 previous local location. Switching libraries uses the existing unsaved
 changes prompt or the user's automatic save preference.
@@ -191,6 +205,8 @@ disconnect during a transfer. Verify that local archives remain intact.
 Cover disconnected and connected navigation, returning to the previous
 local folder, batch cancellation, and safe eject. Test that the backend
 rejects removal of an unmanaged book even when the UI is bypassed.
+Check the dot, tooltip and accessible label in the menu and heading for
+each device state, including a refresh in progress and a failed transfer.
 
 Test automatic profile selection and overrides, both reading directions,
 spread order, page scaling, grayscale conversion and temporary file cleanup.
@@ -224,8 +240,9 @@ render, page turns follow the chosen direction and spreads read in order.
 
 - Connecting a Kindle makes its documents available automatically without
   transferring anything. The user can check free space and safely eject.
-- The switcher shows the green indicator only when connected, exposes
-  the status to screen readers and restores the local location.
+- The Kindle row and selected Kindle heading show the same connection dot
+  and expose its meaning to screen readers. Returning to **My library**
+  restores the local location and removes the dot from the heading.
 - Refresh gives progress and completion feedback. A file removed from the
   device disappears from the refreshed shelf and the offline inventory.
 - Offline browsing shows the last inventory and covers with device actions

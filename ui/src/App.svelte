@@ -1083,7 +1083,12 @@
         <button type="button" aria-haspopup="menu" aria-expanded={!!switcher}
           class="flex min-w-0 items-center gap-1 text-sm text-app-muted hover:text-app-text"
           onclick={e=>{const rect=e.currentTarget.getBoundingClientRect(); switcher={x:rect.left,y:rect.bottom+4}}}>
-          {kindle.mode?"Kindle":"My library"} <ChevronDown size={14}/>
+          {#if kindle.mode}
+            Kindle {@render kindleConnectionDot()}
+          {:else}
+            My library
+          {/if}
+          <ChevronDown size={14}/>
         </button>
         <span class="ml-auto">
           {#if kindle.mode}
@@ -1316,11 +1321,24 @@
   {/if}
 {/snippet}
 
+{#snippet kindleConnectionDot()}
+  {@const label = kindle.connectionLabel}
+  <span
+    class={["size-2 shrink-0 rounded-full",
+      label === "Connected" ? "bg-green-600 dark:bg-green-400" :
+      label === "Connection error" ? "bg-red-600 dark:bg-red-400" :
+      "bg-gray-500 dark:bg-gray-400"]}
+    role="img"
+    aria-label={label}
+    title={label}
+  ></span>
+{/snippet}
+
 {#if switcher}
   <ContextMenu x={switcher.x} y={switcher.y} label="Choose library"
     items={[
       { id: "local", label: "My library" },
-      { id: "device", label: kindle.connected ? "Kindle" : "Kindle · Disconnected" },
+      { id: "device", label: "Kindle" },
     ]}
     onDismiss={()=>switcher=null}
     onSelect={id=>{
@@ -1332,13 +1350,8 @@
       {#if (id==="device")===kindle.mode}<Check size={16}/>{:else}<span class="size-4"></span>{/if}
     {/snippet}
     {#snippet suffix(id)}
-      {#if id === "device" && kindle.connected}
-        <span
-          class="size-2 shrink-0 rounded-full bg-green-600 dark:bg-green-400"
-          role="img"
-          aria-label="Connected"
-          title="Connected"
-        ></span>
+      {#if id === "device"}
+        {@render kindleConnectionDot()}
       {/if}
     {/snippet}
   </ContextMenu>
