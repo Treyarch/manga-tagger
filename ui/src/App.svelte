@@ -1318,7 +1318,10 @@
 
 {#if switcher}
   <ContextMenu x={switcher.x} y={switcher.y} label="Choose library"
-    items={[{id:"local",label:"My library"},{id:"device",label:"Kindle · "+(kindle.connected?"Connected":"Disconnected")}]}
+    items={[
+      { id: "local", label: "My library" },
+      { id: "device", label: kindle.connected ? "Kindle" : "Kindle · Disconnected" },
+    ]}
     onDismiss={()=>switcher=null}
     onSelect={id=>{
       switcher=null;
@@ -1327,6 +1330,16 @@
     }}>
     {#snippet icon(id)}
       {#if (id==="device")===kindle.mode}<Check size={16}/>{:else}<span class="size-4"></span>{/if}
+    {/snippet}
+    {#snippet suffix(id)}
+      {#if id === "device" && kindle.connected}
+        <span
+          class="size-2 shrink-0 rounded-full bg-green-600 dark:bg-green-400"
+          role="img"
+          aria-label="Connected"
+          title="Connected"
+        ></span>
+      {/if}
     {/snippet}
   </ContextMenu>
 {/if}

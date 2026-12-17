@@ -52,7 +52,9 @@ inventory when disconnected. Ignore older status requests that finish
 after the refresh starts.
 
 The **My library** heading becomes a dropdown with a chevron and a check
-beside the active library. **Kindle** switches the sidebar and main pane to
+beside the active library. When connected, show a small green circle after
+**Kindle** with **Connected** as its accessible label and tooltip. Keep
+**Kindle · Disconnected** when offline. **Kindle** switches the sidebar and main pane to
 the device, with list and cover grid views. Switching back restores the
 previous local location. Switching libraries uses the existing unsaved
 changes prompt or the user's automatic save preference.
@@ -222,7 +224,8 @@ render, page turns follow the chosen direction and spreads read in order.
 
 - Connecting a Kindle makes its documents available automatically without
   transferring anything. The user can check free space and safely eject.
-- The switcher shows connection status and restores the local location.
+- The switcher shows the green indicator only when connected, exposes
+  the status to screen readers and restores the local location.
 - Refresh gives progress and completion feedback. A file removed from the
   device disappears from the refreshed shelf and the offline inventory.
 - Offline browsing shows the last inventory and covers with device actions

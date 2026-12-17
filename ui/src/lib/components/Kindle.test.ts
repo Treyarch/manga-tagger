@@ -57,8 +57,9 @@ afterEach(async () => {
 });
 
 describe("Kindle", () => {
-  it("uses the sidebar switcher and restores local actions", async () => {
+  it.each(["connected", "disconnected"])("shows the %s state in the switcher and restores local actions", async (state) => {
     const c = client();
+    if (state === "disconnected") c.state.device = "";
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -101,8 +102,17 @@ describe("Kindle", () => {
       expect(document.querySelector('[aria-label="Send to Kindle"]')).toBeTruthy(),
     );
     button("My library")!.click();
-    await vi.waitFor(() => expect(button("Kindle · Connected")).toBeTruthy());
-    button("Kindle · Connected")!.click();
+    const label = state === "connected" ? "Kindle" : "Kindle · Disconnected";
+    await vi.waitFor(() => expect(button(label)).toBeTruthy());
+    const dot = button(label)!.querySelector('[role="img"][aria-label="Connected"]');
+    if (state === "connected") {
+      expect(dot?.classList.contains("rounded-full")).toBe(true);
+      expect(dot?.classList.contains("bg-green-600")).toBe(true);
+      expect(dot?.getAttribute("title")).toBe("Connected");
+    } else {
+      expect(dot).toBeNull();
+    }
+    button(label)!.click();
     await tick();
     expect(document.querySelector('[aria-label="Add folder"]')).toBeNull();
     expect(document.querySelector('[aria-label="Eject Kindle"]')).toBeTruthy();

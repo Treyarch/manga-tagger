@@ -30,6 +30,13 @@ One process starts a localhost FastAPI server and a [pywebview](https://pywebvie
 
 ## Kindle transfers on Linux
 
+> [!NOTE]
+> **Kindle sync is manual and one-way over USB.** A green dot next to
+> **Kindle** in the **My library** dropdown means the device is connected.
+> You choose which volumes to send. Removing a Kindle copy leaves the
+> original archive intact. If you add or delete books outside Manga Tagger,
+> click **Refresh Kindle** to update the list.
+
 Install GIO, GVfs with MTP and FUSE support, and udev. On Arch the packages
 include `glib2`, `gvfs`, `gvfs-mtp` and `fuse3`. The app uses the desktop
 session to mount the device. Older USB mass-storage Kindles use the same
@@ -161,6 +168,7 @@ Linux honors `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, and `$XDG_CACHE_HOME` when se
 | `library_roots`                | `[]`                                                         | Absolute folders scanned for `.cbz` / `.cbr` files                                                                                                |
 | `excluded_folders`             | `[]`                                                         | Absolute folder trees omitted from library scans, including descendants                                                                           |
 | `scan_subfolders`              | `true`                                                       | Scan descendants of each root; when false, scan only files directly inside each root                                                              |
+| `kindle_profile`               | `"auto"`                                                     | Detect the Kindle screen profile or choose `basic`, `paperwhite`, `scribe` or `colorsoft` for conversion                                             |
 | `keep_cbr_original`            | `true`                                                       | Keep the `.cbr` after a successful convert to `.cbz`                                                                                              |
 | `write_poster_on_save`         | `true`                                                       | Write `{stem}-poster.jpg` after a successful save, rename, or cover update                                                                        |
 | `auto_save_metadata_on_switch` | `false`                                                      | When leaving a dirty form, save silently (`true`) or ask first (`false`)                                                                          |

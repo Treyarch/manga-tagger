@@ -8,6 +8,7 @@
     items,
     label = "Actions",
     icon,
+    suffix,
     onSelect,
     onDismiss,
   }: {
@@ -16,6 +17,7 @@
     items: { id: string; label: string; disabled?: boolean }[];
     label?: string;
     icon: Snippet<[string]>;
+    suffix?: Snippet<[string]>;
     onSelect: (id: string) => void;
     onDismiss: () => void;
   } = $props();
@@ -87,7 +89,7 @@
       onclick={() => onSelect(item.id)}
     >
       {@render icon(item.id)}
-      <span class="flex-1">{item.label}</span>
+      <span class="flex flex-1 items-center gap-2">{item.label}{@render suffix?.(item.id)}</span>
     </button>
   {/each}
 </div>
